@@ -1,0 +1,400 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Zefir.Models;
+
+namespace Zefir.Services;
+
+/// <summary>
+/// Motor de análise e limpeza 100% seguro: nunca apaga arquivos pessoais, cookies ou senhas,
+/// ignora arquivos em uso e protege arquivos temporários modificados nas últimas 24h.
+/// </summary>
+public sealed class CleanerService
+{
+    private const uint SherbNoConfirmation = 0x00000001;
+    private const uint SherbNoProgressUi = 0x00000002;
+    private const uint SherbNoSound = 0x00000004;
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct ShQueryRbInfo
+    {
+        public int cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHQueryRecycleBin(string? pszRootPath, ref ShQueryRbInfo pSHQueryRBInfo);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? pszRootPath, uint dwFlags);
+
+    public List<CleanupCategory> BuildCategories(HashSet<string> disabledIds)
+    {
+        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string roamingApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string userTemp = Path.GetTempPath();
+
+        var browserCaches = CollectBrowserCacheDirs(localApp, roamingApp);
+        var gpuCaches = new List<string>
+        {
+            Path.Combine(localApp, "D3DSCache"),
+            Path.Combine(localApp, "NVIDIA", "DXCache"),
+            Path.Combine(localApp, "NVIDIA", "GLCache"),
+            Path.Combine(localApp, "AMD", "DxCache"),
+            Path.Combine(localApp, "AMD", "GLCache"),
+            Path.Combine(localApp, "Intel", "ShaderCache")
+        };
+
+        var appCaches = new List<string>
+        {
+            Path.Combine(roamingApp, "discord", "Cache", "Cache_Data"),
+            Path.Combine(roamingApp, "discord", "Code Cache"),
+            Path.Combine(roamingApp, "discord", "GPUCache"),
+            Path.Combine(localApp, "Spotify", "Storage"),
+            Path.Combine(localApp, "Spotify", "Data"),
+            Path.Combine(roamingApp, "Code", "Cache", "Cache_Data"),
+            Path.Combine(roamingApp, "Code", "CachedData"),
+            Path.Combine(roamingApp, "Code", "GPUCache"),
+            Path.Combine(localApp, "Microsoft", "Teams", "Cache")
+        };
+
+        var crashAndLogs = new List<string>
+        {
+            Path.Combine(localApp, "CrashDumps"),
+            Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportArchive"),
+            Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportQueue"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows", "WER", "ReportArchive"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows", "WER", "ReportQueue")
+        };
+
+        var list = new List<CleanupCategory>
+        {
+            new()
+            {
+                Id = "user_temp",
+                Name = "Temporários do Usuário",
+                Description = "%TEMP% — sobras de instaladores e apps",
+                Glyph = "\uE74D",
+                RespectRecentAgeGuard = true,
+                TargetDirectories = new List<string> { userTemp }
+            },
+            new()
+            {
+                Id = "browser_cache",
+                Name = "Cache de Navegadores",
+                Description = "Chrome, Edge, Brave, Opera, Firefox (mantém logins)",
+                Glyph = "\uE774",
+                TargetDirectories = browserCaches
+            },
+            new()
+            {
+                Id = "gpu_shaders",
+                Name = "Cache de Shaders & GPU",
+                Description = "DirectX, NVIDIA e AMD — ajuda contra engasgos",
+                Glyph = "\uE7FC",
+                TargetDirectories = gpuCaches
+            },
+            new()
+            {
+                Id = "app_caches",
+                Name = "Cache de Apps (Discord/Spotify/VS Code)",
+                Description = "Cache de mídia e código sem deslogar",
+                Glyph = "\uE71D",
+                TargetDirectories = appCaches
+            },
+            new()
+            {
+                Id = "logs_dumps",
+                Name = "Relatórios de Erro & Crash Dumps",
+                Description = "Despejos de travamento e logs antigos do Windows",
+                Glyph = "\uE7BA",
+                TargetDirectories = crashAndLogs
+            },
+            new()
+            {
+                Id = "recycle_bin",
+                Name = "Lixeira do Windows",
+                Description = "Esvazia itens descartados na Lixeira",
+                Glyph = "\uE74D",
+                IsRecycleBin = true
+            },
+            new()
+            {
+                Id = "win_temp",
+                Name = "Temporários do Windows",
+                Description = @"Windows\Temp (melhor em Modo Admin)",
+                Glyph = "\uE770",
+                RequiresAdmin = true,
+                RespectRecentAgeGuard = true,
+                TargetDirectories = new List<string> { Path.Combine(winDir, "Temp") }
+            },
+            new()
+            {
+                Id = "win_update_prefetch",
+                Name = "Windows Update & Prefetch",
+                Description = "Downloads antigos de atualização e cache Prefetch",
+                Glyph = "\uE895",
+                RequiresAdmin = true,
+                TargetDirectories = new List<string>
+                {
+                    Path.Combine(winDir, "SoftwareDistribution", "Download"),
+                    Path.Combine(winDir, "Prefetch")
+                }
+            }
+        };
+
+        foreach (var cat in list)
+        {
+            cat.IsEnabled = !disabledIds.Contains(cat.Id);
+        }
+
+        return list;
+    }
+
+    public void ScanAll(List<CleanupCategory> categories, bool protectRecent24h)
+    {
+        DateTime cutoffUtc = DateTime.UtcNow.AddHours(-24);
+
+        foreach (var cat in categories)
+        {
+            cat.ScannedBytes = 0;
+            cat.ScannedFiles = 0;
+
+            if (cat.IsRecycleBin)
+            {
+                var info = new ShQueryRbInfo { cbSize = Marshal.SizeOf<ShQueryRbInfo>() };
+                if (SHQueryRecycleBin(null, ref info) == 0)
+                {
+                    cat.ScannedBytes = Math.Max(0, info.i64Size);
+                    cat.ScannedFiles = (int)Math.Clamp(info.i64NumItems, 0, int.MaxValue);
+                }
+                continue;
+            }
+
+            bool applyGuard = protectRecent24h && cat.RespectRecentAgeGuard;
+            foreach (string dir in cat.TargetDirectories)
+            {
+                if (!Directory.Exists(dir)) continue;
+                var (bytes, count) = ScanDirectorySafe(dir, cat.FilePattern, applyGuard, cutoffUtc);
+                cat.ScannedBytes += bytes;
+                cat.ScannedFiles += count;
+            }
+        }
+    }
+
+    public CleanResult CleanSelected(List<CleanupCategory> categories, bool protectRecent24h, Action<string>? onProgress = null)
+    {
+        var result = new CleanResult();
+        DateTime cutoffUtc = DateTime.UtcNow.AddHours(-24);
+
+        foreach (var cat in categories.Where(c => c.IsEnabled))
+        {
+            onProgress?.Invoke($"Limpando {cat.Name}...");
+            bool touched = false;
+
+            if (cat.IsRecycleBin)
+            {
+                var info = new ShQueryRbInfo { cbSize = Marshal.SizeOf<ShQueryRbInfo>() };
+                long beforeBytes = 0;
+                int beforeItems = 0;
+                if (SHQueryRecycleBin(null, ref info) == 0)
+                {
+                    beforeBytes = Math.Max(0, info.i64Size);
+                    beforeItems = (int)Math.Clamp(info.i64NumItems, 0, int.MaxValue);
+                }
+
+                if (beforeItems > 0 || beforeBytes > 0)
+                {
+                    int hr = SHEmptyRecycleBin(IntPtr.Zero, null, SherbNoConfirmation | SherbNoProgressUi | SherbNoSound);
+                    if (hr == 0)
+                    {
+                        result.FreedBytes += beforeBytes;
+                        result.DeletedFiles += beforeItems;
+                        touched = true;
+                    }
+                }
+            }
+            else
+            {
+                bool applyGuard = protectRecent24h && cat.RespectRecentAgeGuard;
+                foreach (string dir in cat.TargetDirectories)
+                {
+                    if (!Directory.Exists(dir)) continue;
+                    var (freed, deleted, skipped) = CleanDirectorySafe(dir, cat.FilePattern, applyGuard, cutoffUtc, deleteRootDir: false);
+                    result.FreedBytes += freed;
+                    result.DeletedFiles += deleted;
+                    result.SkippedFiles += skipped;
+                    if (deleted > 0) touched = true;
+                }
+            }
+
+            if (touched) result.CategoriesCleaned++;
+        }
+
+        return result;
+    }
+
+    private static (long Bytes, int Count) ScanDirectorySafe(string root, string pattern, bool applyGuard, DateTime cutoffUtc)
+    {
+        long bytes = 0;
+        int count = 0;
+        var stack = new Stack<string>();
+        stack.Push(root);
+
+        while (stack.Count > 0)
+        {
+            string current = stack.Pop();
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(current, pattern))
+                {
+                    try
+                    {
+                        var fi = new FileInfo(file);
+                        if (applyGuard && fi.LastWriteTimeUtc > cutoffUtc) continue;
+                        bytes += fi.Length;
+                        count++;
+                    }
+                    catch { }
+                }
+
+                foreach (string sub in Directory.EnumerateDirectories(current))
+                {
+                    try
+                    {
+                        var di = new DirectoryInfo(sub);
+                        if (di.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                        stack.Push(sub);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        return (bytes, count);
+    }
+
+    private static (long Freed, int Deleted, int Skipped) CleanDirectorySafe(
+        string dir, string pattern, bool applyGuard, DateTime cutoffUtc, bool deleteRootDir)
+    {
+        long freed = 0;
+        int deleted = 0;
+        int skipped = 0;
+
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(dir, pattern))
+            {
+                try
+                {
+                    var fi = new FileInfo(file);
+                    if (applyGuard && fi.LastWriteTimeUtc > cutoffUtc)
+                    {
+                        skipped++;
+                        continue;
+                    }
+                    long len = fi.Length;
+                    if (fi.IsReadOnly) fi.IsReadOnly = false;
+                    fi.Delete();
+                    freed += len;
+                    deleted++;
+                }
+                catch
+                {
+                    skipped++;
+                }
+            }
+
+            foreach (string sub in Directory.EnumerateDirectories(dir))
+            {
+                try
+                {
+                    var di = new DirectoryInfo(sub);
+                    if (di.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                    var subRes = CleanDirectorySafe(sub, pattern, applyGuard, cutoffUtc, deleteRootDir: true);
+                    freed += subRes.Freed;
+                    deleted += subRes.Deleted;
+                    skipped += subRes.Skipped;
+                }
+                catch { }
+            }
+
+            if (deleteRootDir)
+            {
+                try
+                {
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                    {
+                        Directory.Delete(dir, false);
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        return (freed, deleted, skipped);
+    }
+
+    private static List<string> CollectBrowserCacheDirs(string localApp, string roamingApp)
+    {
+        var dirs = new List<string>();
+        var chromiumRoots = new[]
+        {
+            Path.Combine(localApp, "Google", "Chrome", "User Data"),
+            Path.Combine(localApp, "Microsoft", "Edge", "User Data"),
+            Path.Combine(localApp, "BraveSoftware", "Brave-Browser", "User Data"),
+            Path.Combine(roamingApp, "Opera Software", "Opera Stable"),
+            Path.Combine(roamingApp, "Opera Software", "Opera GX Stable")
+        };
+
+        foreach (string root in chromiumRoots)
+        {
+            if (!Directory.Exists(root)) continue;
+
+            // Suporte a Default e Profile 1, Profile 2...
+            var profileDirs = new List<string> { root };
+            try
+            {
+                foreach (string sub in Directory.EnumerateDirectories(root))
+                {
+                    string name = Path.GetFileName(sub);
+                    if (name.Equals("Default", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        profileDirs.Add(sub);
+                    }
+                }
+            }
+            catch { }
+
+            foreach (string p in profileDirs)
+            {
+                dirs.Add(Path.Combine(p, "Cache", "Cache_Data"));
+                dirs.Add(Path.Combine(p, "Code Cache"));
+                dirs.Add(Path.Combine(p, "GPUCache"));
+            }
+        }
+
+        // Firefox cache2/entries (nunca mexe em logins.json ou cookies.sqlite)
+        string ffProfiles = Path.Combine(localApp, "Mozilla", "Firefox", "Profiles");
+        if (Directory.Exists(ffProfiles))
+        {
+            try
+            {
+                foreach (string prof in Directory.EnumerateDirectories(ffProfiles))
+                {
+                    dirs.Add(Path.Combine(prof, "cache2", "entries"));
+                }
+            }
+            catch { }
+        }
+
+        return dirs.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+}

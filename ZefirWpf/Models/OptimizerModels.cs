@@ -1,0 +1,66 @@
+using System.Collections.Generic;
+
+namespace Zefir.Models;
+
+public sealed class CleanupCategory
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required string Description { get; init; }
+    public required string Glyph { get; init; }
+    public bool RequiresAdmin { get; init; }
+    public bool IsRecycleBin { get; init; }
+    public bool RespectRecentAgeGuard { get; init; }
+    public List<string> TargetDirectories { get; init; } = new();
+    public string FilePattern { get; init; } = "*";
+
+    public bool IsEnabled { get; set; } = true;
+    public long ScannedBytes { get; set; }
+    public int ScannedFiles { get; set; }
+}
+
+public sealed class CleanResult
+{
+    public long FreedBytes { get; set; }
+    public int DeletedFiles { get; set; }
+    public int SkippedFiles { get; set; }
+    public int CategoriesCleaned { get; set; }
+}
+
+public sealed class SystemHealthInfo
+{
+    public int RamUsedPercent { get; init; }
+    public double RamUsedGb { get; init; }
+    public double RamTotalGb { get; init; }
+    public double DiskFreeGb { get; init; }
+    public double DiskTotalGb { get; init; }
+    public int DiskUsedPercent { get; init; }
+}
+
+public sealed class StartupEntry
+{
+    public required string Name { get; init; }
+    public required string Command { get; init; }
+    public required string ExePath { get; init; }
+    public required string RegistryScope { get; init; } // "HKCU" ou "HKLM"
+    public bool IsEnabled { get; set; }
+    public bool RequiresAdmin => RegistryScope.Equals("HKLM", System.StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class TweakItem
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public required string Description { get; init; }
+    public required string ImpactTag { get; init; }
+    public bool IsApplied { get; set; }
+}
+
+public sealed class GameModeResult
+{
+    public bool Activated { get; init; }
+    public string PowerPlanLabel { get; init; } = "";
+    public int ClosedBackgroundApps { get; init; }
+    public long RamFreedBytes { get; init; }
+    public string? BoostedGameName { get; init; }
+}

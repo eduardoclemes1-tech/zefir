@@ -1,0 +1,577 @@
+<Window x:Class="Zefir.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Zefir.Controls"
+        Title="Zefir"
+        Width="404"
+        Height="560"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.BitmapScalingMode="HighQuality">
+
+    <Border x:Name="RootBorder"
+            CornerRadius="0"
+            BorderThickness="1"
+            ClipToBounds="True">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="RootTranslate" Y="0"/>
+        </Border.RenderTransform>
+
+        <Grid>
+            <!-- ==================== VIEW 1: PRINCIPAL (4 MÓDULOS) ==================== -->
+            <Grid x:Name="MainView" Visibility="Visible">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Cabeçalho Acrylic -->
+                <Border x:Name="HeaderBand" Grid.Row="0" Padding="14,10,12,8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Zefir"
+                                           Foreground="#F4F4F8"
+                                           FontFamily="Segoe UI"
+                                           FontSize="14.5"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"/>
+                                <Border x:Name="GameModeBadge"
+                                        Visibility="Collapsed"
+                                        Background="#4410B981"
+                                        BorderBrush="#CC10B981"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="5,1"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="MODO GAME"
+                                               Foreground="#6EE7B7"
+                                               FontFamily="Segoe UI"
+                                               FontSize="9.5"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                                <Border x:Name="AdminBadge"
+                                        Visibility="Collapsed"
+                                        Background="#338B5CF6"
+                                        BorderBrush="#88A78BFA"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="5,1"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="ADMIN"
+                                               Foreground="#DDD6FE"
+                                               FontFamily="Segoe UI"
+                                               FontSize="9"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="ElevateAdminBtn"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26" Height="24"
+                                        Margin="0,0,2,0"
+                                        ToolTip="Reiniciar como Administrador (limpeza profunda + DNS)"
+                                        Click="ElevateAdminBtn_Click">
+                                    <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="11.5" Foreground="#FCD34D"/>
+                                </Button>
+                                <Button x:Name="SettingsBtn"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Width="26" Height="24"
+                                        Margin="0,0,2,0"
+                                        ToolTip="Ajustes"
+                                        Click="SettingsBtn_Click">
+                                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#D4D0E6"/>
+                                </Button>
+                                <Button Style="{StaticResource IconButtonStyle}"
+                                        Width="24" Height="24"
+                                        ToolTip="Ocultar (Esc)"
+                                        Click="HideBtn_Click">
+                                    <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#D4D0E6"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Navegação dos 4 Módulos -->
+                        <UniformGrid Columns="4">
+                            <Button x:Name="NavTurboBtn" Tag="turbo" Content="⚡ Turbo" Style="{StaticResource NavTabStyle}" Margin="0,0,4,0" Click="NavTab_Click"/>
+                            <Button x:Name="NavCleanBtn" Tag="clean" Content="🧹 Limpeza" Style="{StaticResource NavTabStyle}" Margin="0,0,4,0" Click="NavTab_Click"/>
+                            <Button x:Name="NavBootBtn" Tag="boot" Content="🚀 Boot" Style="{StaticResource NavTabStyle}" Margin="0,0,4,0" Click="NavTab_Click"/>
+                            <Button x:Name="NavTweaksBtn" Tag="tweaks" Content="🛠️ Windows" Style="{StaticResource NavTabStyle}" Click="NavTab_Click"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Banner discreto de atualização -->
+                <Border x:Name="UpdateBanner"
+                        Grid.Row="1"
+                        Visibility="Collapsed"
+                        Background="#CC1E1A33"
+                        Padding="14,6,12,6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="UpdateBannerText"
+                                   Text="Nova versão disponível!"
+                                   Foreground="#F4F4F8"
+                                   FontFamily="Segoe UI"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                        <Button x:Name="UpdateNowBtn"
+                                Grid.Column="1"
+                                Content="Atualizar"
+                                Style="{StaticResource PillButtonStyle}"
+                                Background="{DynamicResource AccentBrush}"
+                                FontWeight="SemiBold"
+                                Click="UpdateNowBtn_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Corpo dos 4 Módulos -->
+                <Border x:Name="BodyBand" Grid.Row="2">
+                    <Grid>
+                        <!-- ========== TAB 1: TURBO / MODO GAME ========== -->
+                        <ScrollViewer x:Name="TurboTabPanel"
+                                      Visibility="Visible"
+                                      VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="12,10">
+                            <StackPanel>
+                                <!-- Card Principal Modo Game -->
+                                <Border x:Name="GameModeCard"
+                                        Background="#7C1C1A28"
+                                        BorderBrush="#2EFFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="14,12"
+                                        Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="Modo Game / Turbo"
+                                                           Foreground="#F4F4F8"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="13.5"
+                                                           FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="PowerPlanText"
+                                                           Text="Plano atual: Equilibrado"
+                                                           Foreground="#A8A4BE"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="11"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="GameStatusGlyph"
+                                                       Grid.Column="1"
+                                                       Text="&#xE7FC;"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="22"
+                                                       Foreground="#A8A4BE"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <TextBlock x:Name="GameModeSummaryText"
+                                                   Text="Ativa Alto Desempenho, libera RAM ociosa, fecha apps pesados de fundo e restaura tudo ao desativar."
+                                                   Foreground="#C4C0D8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,10"/>
+
+                                        <Button x:Name="ToggleGameModeBtn"
+                                                Content="Ativar Modo Game"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Background="{DynamicResource AccentBrush}"
+                                                Height="34"
+                                                FontSize="12.5"
+                                                FontWeight="SemiBold"
+                                                Click="ToggleGameModeBtn_Click"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Cards de Saúde: RAM e Disco C:\ -->
+                                <UniformGrid Columns="2" Margin="0,0,0,10">
+                                    <Border Background="#7C1C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,9" Margin="0,0,5,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <TextBlock Text="Memória RAM" Foreground="#B4B0C8" FontFamily="Segoe UI" FontSize="11"/>
+                                                <TextBlock x:Name="RamPercentText" Text="0%" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <TextBlock x:Name="RamDetailText" Text="0 / 0 GB" Foreground="#9490AA" FontFamily="Segoe UI" FontSize="10.5" Margin="0,0,0,6"/>
+                                            <Border Background="#2AFFFFFF" Height="4" CornerRadius="2" Margin="0,0,0,8">
+                                                <Border x:Name="RamBarFill" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="40" CornerRadius="2"/>
+                                            </Border>
+                                            <Button x:Name="OptimizeRamBtn"
+                                                    Content="Otimizar RAM"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Height="26"
+                                                    FontSize="10.5"
+                                                    Click="OptimizeRamBtn_Click"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Background="#7C1C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,9" Margin="5,0,0,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <TextBlock Text="Disco C:\" Foreground="#B4B0C8" FontFamily="Segoe UI" FontSize="11"/>
+                                                <TextBlock x:Name="DiskPercentText" Text="0%" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                            <TextBlock x:Name="DiskDetailText" Text="0 GB livres" Foreground="#9490AA" FontFamily="Segoe UI" FontSize="10.5" Margin="0,0,0,6"/>
+                                            <Border Background="#2AFFFFFF" Height="4" CornerRadius="2" Margin="0,0,0,8">
+                                                <Border x:Name="DiskBarFill" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="40" CornerRadius="2"/>
+                                            </Border>
+                                            <Button x:Name="QuickCleanShortcutBtn"
+                                                    Content="Limpeza Rápida"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Height="26"
+                                                    FontSize="10.5"
+                                                    Click="QuickCleanShortcutBtn_Click"/>
+                                        </StackPanel>
+                                    </Border>
+                                </UniformGrid>
+
+                                <!-- Opções rápidas do Modo Game -->
+                                <Border Background="#661C1A28" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="3" Padding="12,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Automação do Modo Game"
+                                                   Foreground="#D8D4EC"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Margin="0,0,0,8"/>
+                                        <CheckBox x:Name="AutoGameDetectCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Ativar automaticamente ao abrir um jogo" Margin="0,0,0,8" Click="AutoGameDetectCheck_Click"/>
+                                        <CheckBox x:Name="CloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps pesados de fundo ao ativar" Margin="0,0,0,8" Click="CloseBloatCheck_Click"/>
+                                        <CheckBox x:Name="BoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU do jogo ativo" Click="BoostPriorityCheck_Click"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- ========== TAB 2: LIMPEZA INTELIGENTE ========== -->
+                        <Grid x:Name="CleanTabPanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Resumo + Botões Analisar / Limpar -->
+                            <Border Grid.Row="0" Background="#661C1A28" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1" Padding="12,9">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="CleanTotalSizeText"
+                                                   Text="Analisando..."
+                                                   Foreground="#F4F4F8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="CleanSubStatusText"
+                                                   Text="Arquivos temporários e caches seguros"
+                                                   Foreground="#A8A4BE"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.5"/>
+                                    </StackPanel>
+                                    <Button x:Name="RescanBtn"
+                                            Grid.Column="1"
+                                            Content="Analisar"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Height="30"
+                                            Margin="0,0,6,0"
+                                            Click="RescanBtn_Click"/>
+                                    <Button x:Name="CleanNowBtn"
+                                            Grid.Column="2"
+                                            Content="Limpar Agora"
+                                            Style="{StaticResource PillButtonStyle}"
+                                            Background="{DynamicResource AccentBrush}"
+                                            Height="30"
+                                            FontWeight="SemiBold"
+                                            Click="CleanNowBtn_Click"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- Lista de Categorias -->
+                            <ScrollViewer Grid.Row="1"
+                                          VerticalScrollBarVisibility="Hidden"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Padding="10,6">
+                                <StackPanel x:Name="CategoriesPanel"/>
+                            </ScrollViewer>
+
+                            <!-- Barra de Limpeza Automática -->
+                            <Border Grid.Row="2" Background="#55181624" BorderBrush="#1EFFFFFF" BorderThickness="0,1,0,0" Padding="10,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Auto:" Foreground="#A8A4BE" FontFamily="Segoe UI" FontSize="10.5" VerticalAlignment="Center" Margin="2,0,8,0"/>
+                                    <UniformGrid Grid.Column="1" Columns="4">
+                                        <Button x:Name="AutoOffBtn" Tag="off" Content="Off" Style="{StaticResource PillButtonStyle}" FontSize="10" Padding="4,3" Margin="0,0,4,0" Click="AutoCleanModeBtn_Click"/>
+                                        <Button x:Name="AutoStartupBtn" Tag="startup" Content="No Boot" Style="{StaticResource PillButtonStyle}" FontSize="10" Padding="4,3" Margin="0,0,4,0" Click="AutoCleanModeBtn_Click"/>
+                                        <Button x:Name="AutoDailyBtn" Tag="daily" Content="Diário" Style="{StaticResource PillButtonStyle}" FontSize="10" Padding="4,3" Margin="0,0,4,0" Click="AutoCleanModeBtn_Click"/>
+                                        <Button x:Name="AutoThresholdBtn" Tag="threshold" Content="&gt; 500 MB" Style="{StaticResource PillButtonStyle}" FontSize="10" Padding="4,3" Click="AutoCleanModeBtn_Click"/>
+                                    </UniformGrid>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- ========== TAB 3: GERENCIADOR DE BOOT ========== -->
+                        <Grid x:Name="BootTabPanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Background="#661C1A28" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1" Padding="12,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="BootSummaryText"
+                                                   Text="Inicialização do Windows"
+                                                   Foreground="#F4F4F8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"/>
+                                        <TextBlock Text="Desative programas pesados sem desinstalar"
+                                                   Foreground="#A8A4BE"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.5"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource IconButtonStyle}"
+                                            Width="28" Height="28"
+                                            ToolTip="Recarregar lista"
+                                            Click="RefreshBootBtn_Click">
+                                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#DCD8EE"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1"
+                                          VerticalScrollBarVisibility="Hidden"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Padding="10,6">
+                                <StackPanel x:Name="StartupListPanel"/>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- ========== TAB 4: AJUSTES WINDOWS & REDE ========== -->
+                        <ScrollViewer x:Name="TweaksTabPanel"
+                                      Visibility="Collapsed"
+                                      VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="Ajustes Reais de Desempenho (100% reversíveis)"
+                                           Foreground="#C8C4DC"
+                                           FontFamily="Segoe UI"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="2,0,0,6"/>
+
+                                <StackPanel x:Name="TweaksListPanel"/>
+
+                                <!-- Rede & DNS Rápido -->
+                                <Border Background="#7C1C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="11,9" Margin="0,6,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Rede &amp; DNS Rápido"
+                                                   Foreground="#F4F4F8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Margin="0,0,0,3"/>
+                                        <TextBlock Text="Limpe o cache DNS ou aplique servidores de baixa latência"
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.5"
+                                                   Margin="0,0,0,8"/>
+                                        <UniformGrid Columns="2" Margin="0,0,0,6">
+                                            <Button Content="Flush DNS" Style="{StaticResource PillButtonStyle}" Margin="0,0,4,0" Click="FlushDnsBtn_Click"/>
+                                            <Button Content="Cloudflare 1.1.1.1" Style="{StaticResource PillButtonStyle}" Margin="4,0,0,0" Click="DnsCloudflareBtn_Click"/>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="2">
+                                            <Button Content="Google 8.8.8.8" Style="{StaticResource PillButtonStyle}" Margin="0,0,4,0" Click="DnsGoogleBtn_Click"/>
+                                            <Button Content="DNS Automático" Style="{StaticResource PillButtonStyle}" Margin="4,0,0,0" Click="DnsAutoBtn_Click"/>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button Content="Restaurar todos os ajustes para o padrão do Windows"
+                                        Style="{StaticResource PillButtonStyle}"
+                                        Background="#26FFFFFF"
+                                        Foreground="#D4D0E6"
+                                        Height="28"
+                                        Click="RestoreDefaultsBtn_Click"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <!-- Rodapé -->
+                <Border x:Name="FooterBand" Grid.Row="3" Padding="12,6,12,7" BorderBrush="#1AFFFFFF" BorderThickness="0,1,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TotalFreedFooterText"
+                                   Text="Total liberado: 0 MB"
+                                   Foreground="#9E9AB6"
+                                   FontFamily="Segoe UI"
+                                   FontSize="10.5"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ShortcutHintText"
+                                   Grid.Column="1"
+                                   Text="Ctrl+Alt+Z"
+                                   Foreground="#B8B4CC"
+                                   FontFamily="Segoe UI"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ==================== VIEW 2: CONFIGURAÇÕES ==================== -->
+            <Grid x:Name="SettingsView" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Border x:Name="SettingsHeaderBand" Grid.Row="0" Padding="10,9,14,9">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Style="{StaticResource IconButtonStyle}" Width="28" Height="26" Margin="0,0,6,0" Click="BackToMainBtn_Click">
+                            <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#F4F4F8"/>
+                        </Button>
+
+                        <TextBlock Grid.Column="1" Text="Ajustes" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v1.0.0" Foreground="#C8C4D8" FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="SettingsBodyBand" Grid.Row="1" Padding="16,12,16,10">
+                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <!-- Opacidade -->
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="38"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Opacidade" Foreground="#B4B0C4" FontFamily="Segoe UI" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <controls:ThinSliderControl x:Name="OpacitySlider" Grid.Column="1" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="OpacityPercentText" Grid.Column="2" Text="94%" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <CheckBox x:Name="TransparentGlassCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fundo transparente (vidro Acrylic)" Margin="0,0,0,9" Click="TransparentGlassCheck_Click"/>
+                            <CheckBox x:Name="ProtectRecentCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Proteger temporários recentes (últimas 24h)" Margin="0,0,0,9" Click="ProtectRecentCheck_Click"/>
+                            <CheckBox x:Name="AnimationsCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Animações suaves" Margin="0,0,0,9" Click="AnimationsCheck_Click"/>
+                            <CheckBox x:Name="ShowInTaskbarCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Mostrar na barra de tarefas" Margin="0,0,0,9" Click="ShowInTaskbarCheck_Click"/>
+                            <CheckBox x:Name="AutostartCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Iniciar com o Windows" Margin="0,0,0,9" Click="AutostartCheck_Click"/>
+                            <CheckBox x:Name="PinWindowCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fixar painel na tela" Margin="0,0,0,14" Click="PinWindowCheck_Click"/>
+
+                            <!-- Limite Auto-Limpeza -->
+                            <TextBlock Text="Limite para limpeza automática em segundo plano" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,6"/>
+                            <UniformGrid Columns="4" Margin="0,0,0,12">
+                                <Button x:Name="Thresh250Btn" Tag="250" Content="250 MB" Style="{StaticResource PillButtonStyle}" Margin="0,0,5,0" Click="ThresholdBtn_Click"/>
+                                <Button x:Name="Thresh500Btn" Tag="500" Content="500 MB" Style="{StaticResource PillButtonStyle}" Margin="0,0,5,0" Click="ThresholdBtn_Click"/>
+                                <Button x:Name="Thresh1024Btn" Tag="1024" Content="1 GB" Style="{StaticResource PillButtonStyle}" Margin="0,0,5,0" Click="ThresholdBtn_Click"/>
+                                <Button x:Name="Thresh2048Btn" Tag="2048" Content="2 GB" Style="{StaticResource PillButtonStyle}" Click="ThresholdBtn_Click"/>
+                            </UniformGrid>
+
+                            <!-- Atalho 1: Abrir -->
+                            <TextBlock Text="Atalho: Abrir / ocultar Zefir" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="OpenHotkeyBtn" Grid.Column="0" Content="Ctrl+Alt+Z" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="OpenHotkeyBtn_Click"/>
+                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearOpenHotkeyBtn_Click">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Atalho 2: Modo Game -->
+                            <TextBlock Text="Atalho: Alternar Modo Game / Turbo" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="GameModeHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="GameModeHotkeyBtn_Click"/>
+                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearGameModeHotkeyBtn_Click">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Atalho 3: Limpeza Rápida -->
+                            <TextBlock Text="Atalho: Limpeza rápida em segundo plano" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="QuickCleanHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="QuickCleanHotkeyBtn_Click"/>
+                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearQuickCleanHotkeyBtn_Click">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <Border x:Name="SettingsFooterBand" Grid.Row="2" Padding="14,8,12,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="StatusText" Text="Zefir v1.0.0" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Grid.Column="1" Content="Atualizações" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="CheckUpdatesBtn_Click"/>
+                        <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" Foreground="#A8A4B8" Click="QuitBtn_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

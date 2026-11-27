@@ -1,0 +1,1269 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Zefir.Controls;
+using Zefir.Models;
+using Zefir.Services;
+
+namespace Zefir;
+
+public partial class MainWindow : Window
+{
+    private const double BaseWindowWidth = 404;
+    private const double BaseWindowHeight = 560;
+
+    private static readonly SolidColorBrush PrimaryTextBrush = CreateFrozenBrush(Color.FromRgb(244, 244, 248));
+    private static readonly SolidColorBrush SecondaryTextBrush = CreateFrozenBrush(Color.FromRgb(208, 204, 224));
+    private static readonly SolidColorBrush MutedTextBrush = CreateFrozenBrush(Color.FromRgb(142, 138, 166));
+    private static readonly SolidColorBrush EmeraldBrush = CreateFrozenBrush(Color.FromRgb(16, 185, 129));
+    private static readonly SolidColorBrush AmberBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
+    private static readonly SolidColorBrush BadgeBgBrush = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+
+    private static SolidColorBrush CreateFrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    private readonly SettingsService _settings = new();
+    private readonly CleanerService _cleaner = new();
+    private readonly GameModeService _gameMode;
+    private readonly HotkeyService _hotkey = new();
+    private readonly TrayService _tray;
+    private readonly OsdWindow _osd = new();
+    private FluentThemePalette _theme;
+
+    private readonly DispatcherTimer _healthTimer;
+    private readonly DispatcherTimer _bgMonitorTimer;
+    private readonly DispatcherTimer _settingsSaveTimer;
+
+    private List<CleanupCategory> _categories = new();
+    private List<StartupEntry> _startupEntries = new();
+    private List<TweakItem> _tweaks = new();
+
+    private string _activeTab = "turbo";
+    private bool _isVisible;
+    private bool _settingsOpen;
+    private bool _pinnedWindow;
+    private bool _isScanning;
+    private bool _isCleaning;
+    private int _recordingHotkeyId;
+    private UpdateInfo? _pendingUpdate;
+    private DateTime _lastAutoCleanCheckUtc = DateTime.MinValue;
+
+    public MainWindow(bool startMinimized)
+    {
+        InitializeComponent();
+
+        _gameMode = new GameModeService(_settings);
+        _categories = _cleaner.BuildCategories(_settings.Settings.DisabledCategories);
+
+        Icon = TrayService.CreateWindowIconSource();
+        ShowInTaskbar = _settings.Settings.ShowInTaskbar;
+
+        bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
+        AdminBadge.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+        ElevateAdminBtn.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
+
+        _theme = WindowsThemeService.BuildPalette(
+            WindowsThemeService.GetWindowsAccentColor(),
+            _settings.Settings.TransparentGlass);
+        ApplyTheme();
+
+        VersionBadgeText.Text = $"v{App.AppVersion}";
+        StatusText.Text = $"Zefir v{App.AppVersion}";
+        SyncAllControls();
+
+        OpacitySlider.Minimum = 0.45;
+        OpacitySlider.Maximum = 1.0;
+        OpacitySlider.Value = Math.Clamp(_settings.Settings.Alpha, 0.45, 1.0);
+        OpacityPercentText.Text = $"{(int)Math.Round(OpacitySlider.Value * 100)}%";
+        OpacitySlider.ValueChanged += OnOpacitySliderChanged;
+
+        _tray = new TrayService(
+            onToggle: () => Dispatcher.Invoke(ToggleFlyout),
+            onToggleGameMode: () => Dispatcher.Invoke(() => _ = ToggleGameModeAsync()),
+            onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
+            onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
+            onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
+            isGameMode: () => _gameMode.IsActive,
+            isAutostart: WindowsThemeService.IsAutostartEnabled,
+            onCheckUpdates: () => Dispatcher.Invoke(() => _ = CheckUpdatesAsync(showUpToDateMsg: true)),
+            onQuit: () => Dispatcher.Invoke(QuitApplication));
+
+        _healthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _healthTimer.Tick += (_, _) => UpdateHealthUi();
+
+        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _bgMonitorTimer.Tick += async (_, _) => await RunBackgroundMonitorTickAsync();
+        _bgMonitorTimer.Start();
+
+        _settingsSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _settingsSaveTimer.Tick += (_, _) =>
+        {
+            _settingsSaveTimer.Stop();
+            _settings.SaveSettings();
+        };
+
+        SourceInitialized += (_, _) => WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
+        Deactivated += OnWindowDeactivated;
+        PreviewKeyDown += OnWindowPreviewKeyDown;
+        SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+
+        _ = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        _hotkey.Attach(this);
+        RegisterAllHotkeys();
+
+        UpdateNavStyles();
+        UpdateHealthUi();
+        UpdateGameModeUi();
+        UpdateTotalFreedFooter();
+        _ = RefreshScanAsync();
+
+        // Limpeza automática ao ligar (se configurada) e checagem silenciosa de updates
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4500);
+            await Dispatcher.InvokeAsync(() => _ = CheckUpdatesAsync(showUpToDateMsg: false));
+
+            if (_settings.Settings.AutoCleanMode.Equals("startup", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(3000);
+                await Dispatcher.InvokeAsync(() => _ = RunCleanAsync(silentOsd: true));
+            }
+        });
+
+        if (startMinimized)
+        {
+            Hide();
+            _isVisible = false;
+        }
+    }
+
+    private void OnSystemPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _theme = WindowsThemeService.BuildPalette(
+                    WindowsThemeService.GetWindowsAccentColor(),
+                    _settings.Settings.TransparentGlass);
+                ApplyTheme();
+            });
+        }
+    }
+
+    private void ApplyTheme()
+    {
+        var accentBrush = CreateFrozenBrush(_theme.Accent);
+        var headerBrush = CreateFrozenBrush(_theme.HeaderBand);
+        var listBrush = CreateFrozenBrush(_theme.ListBand);
+        var borderBrush = CreateFrozenBrush(_theme.PanelBorder);
+
+        System.Windows.Application.Current.Resources["AccentBrush"] = accentBrush;
+
+        RootBorder.BorderBrush = borderBrush;
+        HeaderBand.Background = headerBrush;
+        BodyBand.Background = listBrush;
+        FooterBand.Background = headerBrush;
+
+        SettingsHeaderBand.Background = headerBrush;
+        SettingsBodyBand.Background = listBrush;
+        SettingsFooterBand.Background = headerBrush;
+
+        OpacitySlider.SetThemeColors(_theme.Accent, _theme.AccentHover, _theme.TrackUnfilled);
+        _osd.ApplyTheme(_theme);
+        UpdateNavStyles();
+        UpdateAutoCleanButtons();
+        UpdateThresholdButtons();
+        UpdateGameModeUi();
+
+        if (IsLoaded)
+        {
+            WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
+        }
+    }
+
+    private void SyncAllControls()
+    {
+        var s = _settings.Settings;
+        TransparentGlassCheck.IsChecked = s.TransparentGlass;
+        ProtectRecentCheck.IsChecked = s.ProtectRecentTemp24h;
+        AnimationsCheck.IsChecked = s.Animations;
+        ShowInTaskbarCheck.IsChecked = s.ShowInTaskbar;
+        AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
+        PinWindowCheck.IsChecked = _pinnedWindow;
+
+        AutoGameDetectCheck.IsChecked = s.AutoGameModeDetect;
+        CloseBloatCheck.IsChecked = s.GameModeCloseBloatApps;
+        BoostPriorityCheck.IsChecked = s.GameModeBoostPriority;
+
+        UpdateAutoCleanButtons();
+        UpdateThresholdButtons();
+    }
+
+    private void RegisterAllHotkeys()
+    {
+        var s = _settings.Settings;
+
+        var r1 = _hotkey.Register(HotkeyService.OpenHotkeyId, s.OpenHotkey, ToggleFlyout);
+        OpenHotkeyBtn.Content = string.IsNullOrEmpty(s.OpenHotkey) ? "Clique para definir" : (r1.Ok ? _hotkey.GetHotkeyLabel(HotkeyService.OpenHotkeyId) : s.OpenHotkey);
+        ShortcutHintText.Text = string.IsNullOrEmpty(s.OpenHotkey) ? "Tray" : OpenHotkeyBtn.Content.ToString();
+
+        var r2 = _hotkey.Register(HotkeyService.GameModeHotkeyId, s.GameModeHotkey, () => _ = ToggleGameModeAsync());
+        GameModeHotkeyBtn.Content = string.IsNullOrEmpty(s.GameModeHotkey) ? "Clique para definir" : (r2.Ok ? _hotkey.GetHotkeyLabel(HotkeyService.GameModeHotkeyId) : s.GameModeHotkey);
+
+        var r3 = _hotkey.Register(HotkeyService.QuickCleanHotkeyId, s.QuickCleanHotkey, () => _ = RunCleanAsync(silentOsd: true));
+        QuickCleanHotkeyBtn.Content = string.IsNullOrEmpty(s.QuickCleanHotkey) ? "Clique para definir" : (r3.Ok ? _hotkey.GetHotkeyLabel(HotkeyService.QuickCleanHotkeyId) : s.QuickCleanHotkey);
+    }
+
+    // ==================== MOSTRAR / OCULTAR FLYOUT ====================
+
+    public void ToggleFlyout()
+    {
+        if (_isVisible && IsVisible) HideFlyout();
+        else ShowFlyout();
+    }
+
+    public void ShowFlyout()
+    {
+        _settingsOpen = false;
+        SettingsView.Visibility = Visibility.Collapsed;
+        MainView.Visibility = Visibility.Visible;
+
+        Width = BaseWindowWidth;
+        Height = BaseWindowHeight;
+
+        Rect workArea = SystemParameters.WorkArea;
+        Left = workArea.Right - BaseWindowWidth - 10;
+        Top = workArea.Bottom - BaseWindowHeight - 10;
+
+        UpdateHealthUi();
+        UpdateGameModeUi();
+        _healthTimer.Start();
+
+        _isVisible = true;
+        Show();
+        Activate();
+        WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
+
+        double targetAlpha = Math.Clamp(_settings.Settings.Alpha, 0.45, 1.0);
+        if (_settings.Settings.Animations)
+        {
+            Opacity = 0;
+            RootTranslate.Y = 12;
+            BeginAnimation(OpacityProperty, new DoubleAnimation(0, targetAlpha, TimeSpan.FromMilliseconds(145))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            });
+            RootTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(155))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            });
+        }
+        else
+        {
+            BeginAnimation(OpacityProperty, null);
+            RootTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+            Opacity = targetAlpha;
+            RootTranslate.Y = 0;
+        }
+    }
+
+    public void HideFlyout()
+    {
+        if (!_isVisible) return;
+        _isVisible = false;
+        _recordingHotkeyId = 0;
+        _healthTimer.Stop();
+
+        if (_settings.Settings.Animations)
+        {
+            var fadeOut = new DoubleAnimation(Opacity, 0, TimeSpan.FromMilliseconds(110));
+            fadeOut.Completed += (_, _) => { if (!_isVisible) Hide(); };
+            BeginAnimation(OpacityProperty, fadeOut);
+        }
+        else
+        {
+            Hide();
+        }
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        if (_pinnedWindow || _recordingHotkeyId != 0) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!_pinnedWindow && _recordingHotkeyId == 0 && !WindowsThemeService.IsOurProcessForeground())
+            {
+                HideFlyout();
+            }
+        }));
+    }
+
+    // ==================== MONITOR EM SEGUNDO PLANO (0% CPU) ====================
+
+    private async Task RunBackgroundMonitorTickAsync()
+    {
+        // 1. Detecção automática de jogos para Modo Game
+        if (_settings.Settings.AutoGameModeDetect)
+        {
+            string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
+            if (runningGame != null && !_gameMode.IsActive)
+            {
+                var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
+                UpdateGameModeUi();
+                string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
+                    ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
+                    : "";
+                _osd.ShowMessage("\uE7FC", $"Modo Game ON ({runningGame}){ramInfo}");
+            }
+            else if (runningGame == null && _gameMode.IsActive && _gameMode.ActivatedAutomatically)
+            {
+                await Task.Run(() => _gameMode.Deactivate());
+                UpdateGameModeUi();
+                _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado");
+            }
+        }
+
+        // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min)
+        if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive)
+        {
+            _lastAutoCleanCheckUtc = DateTime.UtcNow;
+            string mode = _settings.Settings.AutoCleanMode;
+
+            if (mode.Equals("daily", StringComparison.OrdinalIgnoreCase))
+            {
+                if ((DateTime.UtcNow - _settings.Settings.LastAutoCleanUtc).TotalHours >= 24)
+                {
+                    await RunCleanAsync(silentOsd: true);
+                }
+            }
+            else if (mode.Equals("threshold", StringComparison.OrdinalIgnoreCase))
+            {
+                long thresholdBytes = _settings.Settings.AutoCleanThresholdMb * 1024L * 1024L;
+                await Task.Run(() => _cleaner.ScanAll(_categories, _settings.Settings.ProtectRecentTemp24h));
+                long selectedBytes = _categories.Where(c => c.IsEnabled).Sum(c => c.ScannedBytes);
+                if (selectedBytes >= thresholdBytes)
+                {
+                    await RunCleanAsync(silentOsd: true);
+                }
+            }
+        }
+    }
+
+    // ==================== NAVEGAÇÃO 4 ABAS ====================
+
+    private void NavTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tab)
+        {
+            SwitchTab(tab);
+        }
+    }
+
+    private void SwitchTab(string tab)
+    {
+        _activeTab = tab;
+        TurboTabPanel.Visibility = tab == "turbo" ? Visibility.Visible : Visibility.Collapsed;
+        CleanTabPanel.Visibility = tab == "clean" ? Visibility.Visible : Visibility.Collapsed;
+        BootTabPanel.Visibility = tab == "boot" ? Visibility.Visible : Visibility.Collapsed;
+        TweaksTabPanel.Visibility = tab == "tweaks" ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNavStyles();
+
+        if (tab == "clean")
+        {
+            RenderCategoriesList();
+        }
+        else if (tab == "boot")
+        {
+            RefreshStartupList();
+        }
+        else if (tab == "tweaks")
+        {
+            RefreshTweaksList();
+        }
+    }
+
+    private void UpdateNavStyles()
+    {
+        var tabs = new[] { NavTurboBtn, NavCleanBtn, NavBootBtn, NavTweaksBtn };
+        var activeBg = CreateFrozenBrush(_theme.Accent);
+
+        foreach (var btn in tabs)
+        {
+            bool active = string.Equals(btn.Tag as string, _activeTab, StringComparison.OrdinalIgnoreCase);
+            btn.Background = active ? activeBg : Brushes.Transparent;
+            btn.Foreground = active ? PrimaryTextBrush : MutedTextBrush;
+        }
+    }
+
+    // ==================== TAB 1: TURBO & SAÚDE ====================
+
+    private void UpdateHealthUi()
+    {
+        var h = SystemHealthService.GetHealthSnapshot();
+        RamPercentText.Text = $"{h.RamUsedPercent}%";
+        RamDetailText.Text = $"{h.RamUsedGb:0.0} / {h.RamTotalGb:0.0} GB";
+        RamBarFill.Width = Math.Clamp(h.RamUsedPercent * 1.56, 4, 156);
+
+        DiskPercentText.Text = $"{h.DiskUsedPercent}%";
+        DiskDetailText.Text = $"{h.DiskFreeGb:0.0} GB livres";
+        DiskBarFill.Width = Math.Clamp(h.DiskUsedPercent * 1.56, 4, 156);
+
+        if (!_gameMode.IsActive)
+        {
+            PowerPlanText.Text = $"Plano atual: {_gameMode.GetActivePowerPlanName()}";
+        }
+    }
+
+    private void UpdateGameModeUi()
+    {
+        bool active = _gameMode.IsActive;
+        GameModeBadge.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        _tray.UpdateIconState(active);
+
+        if (active)
+        {
+            ToggleGameModeBtn.Content = "Modo Game ATIVO — Desativar e Restaurar";
+            ToggleGameModeBtn.Background = EmeraldBrush;
+            GameStatusGlyph.Foreground = EmeraldBrush;
+            GameModeCard.BorderBrush = EmeraldBrush;
+            PowerPlanText.Text = !string.IsNullOrEmpty(_gameMode.ActiveGameProcessName)
+                ? $"Otimizando: {_gameMode.ActiveGameProcessName}"
+                : "Plano: Alto Desempenho ativo";
+        }
+        else
+        {
+            ToggleGameModeBtn.Content = "Ativar Modo Game";
+            ToggleGameModeBtn.Background = CreateFrozenBrush(_theme.Accent);
+            GameStatusGlyph.Foreground = MutedTextBrush;
+            GameModeCard.BorderBrush = CreateFrozenBrush(Color.FromArgb(46, 255, 255, 255));
+            PowerPlanText.Text = $"Plano atual: {_gameMode.GetActivePowerPlanName()}";
+        }
+    }
+
+    private async void ToggleGameModeBtn_Click(object sender, RoutedEventArgs e)
+        => await ToggleGameModeAsync();
+
+    private async Task ToggleGameModeAsync()
+    {
+        ToggleGameModeBtn.IsEnabled = false;
+        try
+        {
+            if (!_gameMode.IsActive)
+            {
+                var res = await Task.Run(() => _gameMode.Activate(automatic: false));
+                UpdateGameModeUi();
+                UpdateHealthUi();
+                string details = $"{res.PowerPlanLabel}";
+                if (res.RamFreedBytes > 5 * 1024 * 1024)
+                    details += $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM";
+                if (res.ClosedBackgroundApps > 0)
+                    details += $" • {res.ClosedBackgroundApps} apps fechados";
+                GameModeSummaryText.Text = $"Turbo ativo: {details}.";
+                _osd.ShowMessage("\uE7FC", $"Modo Game ATIVO ({details})");
+            }
+            else
+            {
+                var res = await Task.Run(() => _gameMode.Deactivate());
+                UpdateGameModeUi();
+                UpdateHealthUi();
+                GameModeSummaryText.Text = $"Modo Game encerrado. Plano restaurado para {res.PowerPlanLabel}.";
+                _osd.ShowMessage("\uE7FC", $"Modo Game OFF ({res.PowerPlanLabel})");
+            }
+        }
+        finally
+        {
+            ToggleGameModeBtn.IsEnabled = true;
+        }
+    }
+
+    private async void OptimizeRamBtn_Click(object sender, RoutedEventArgs e)
+        => await RunOptimizeRamAsync();
+
+    private async Task RunOptimizeRamAsync()
+    {
+        OptimizeRamBtn.IsEnabled = false;
+        OptimizeRamBtn.Content = "Otimizando...";
+        try
+        {
+            long freed = await Task.Run(() => SystemHealthService.OptimizeRam(_settings.Settings.WatchedGameProcesses));
+            UpdateHealthUi();
+            string msg = freed > 2 * 1024 * 1024
+                ? $"RAM otimizada: +{SystemHealthService.FormatBytes(freed)} livres"
+                : "Memória RAM já está otimizada";
+            _osd.ShowMessage("\uE950", msg);
+        }
+        finally
+        {
+            OptimizeRamBtn.Content = "Otimizar RAM";
+            OptimizeRamBtn.IsEnabled = true;
+        }
+    }
+
+    private async void QuickCleanShortcutBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SwitchTab("clean");
+        await RunCleanAsync(silentOsd: false);
+    }
+
+    // ==================== TAB 2: LIMPEZA ====================
+
+    private async Task RefreshScanAsync()
+    {
+        if (_isScanning) return;
+        _isScanning = true;
+        RescanBtn.IsEnabled = false;
+        CleanTotalSizeText.Text = "Analisando...";
+
+        try
+        {
+            await Task.Run(() => _cleaner.ScanAll(_categories, _settings.Settings.ProtectRecentTemp24h));
+            RenderCategoriesList();
+        }
+        finally
+        {
+            _isScanning = false;
+            RescanBtn.IsEnabled = true;
+        }
+    }
+
+    private void RenderCategoriesList()
+    {
+        CategoriesPanel.Children.Clear();
+        bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
+        long selectedBytes = 0;
+        int selectedFiles = 0;
+
+        foreach (var cat in _categories)
+        {
+            if (cat.IsEnabled)
+            {
+                selectedBytes += cat.ScannedBytes;
+                selectedFiles += cat.ScannedFiles;
+            }
+
+            var card = new Border
+            {
+                Background = CreateFrozenBrush(_theme.CardBg),
+                BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 5)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var icon = new TextBlock
+            {
+                Text = cat.Glyph,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 14,
+                Foreground = cat.IsEnabled ? CreateFrozenBrush(_theme.Accent) : MutedTextBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0)
+            };
+            Grid.SetColumn(icon, 0);
+            grid.Children.Add(icon);
+
+            var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = cat.Name,
+                Foreground = PrimaryTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            if (cat.RequiresAdmin && !isAdmin)
+            {
+                titleRow.Children.Add(new Border
+                {
+                    Background = BadgeBgBrush,
+                    CornerRadius = new CornerRadius(2),
+                    Padding = new Thickness(4, 0, 4, 0),
+                    Margin = new Thickness(5, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = "ADMIN", Foreground = AmberBrush, FontSize = 8.5, FontWeight = FontWeights.SemiBold }
+                });
+            }
+            textStack.Children.Add(titleRow);
+            textStack.Children.Add(new TextBlock
+            {
+                Text = cat.Description,
+                Foreground = MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 10,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(textStack, 1);
+            grid.Children.Add(textStack);
+
+            var sizeStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 10, 0) };
+            sizeStack.Children.Add(new TextBlock
+            {
+                Text = SystemHealthService.FormatBytes(cat.ScannedBytes),
+                Foreground = cat.ScannedBytes > 0 ? PrimaryTextBrush : MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Right
+            });
+            sizeStack.Children.Add(new TextBlock
+            {
+                Text = $"{cat.ScannedFiles} itens",
+                Foreground = MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 9.5,
+                HorizontalAlignment = HorizontalAlignment.Right
+            });
+            Grid.SetColumn(sizeStack, 2);
+            grid.Children.Add(sizeStack);
+
+            var toggle = new CheckBox
+            {
+                Style = (Style)FindResource("CompactSwitchStyle"),
+                IsChecked = cat.IsEnabled,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            toggle.Click += (_, _) =>
+            {
+                cat.IsEnabled = toggle.IsChecked == true;
+                if (cat.IsEnabled) _settings.Settings.DisabledCategories.Remove(cat.Id);
+                else _settings.Settings.DisabledCategories.Add(cat.Id);
+                _settings.SaveSettings();
+                RenderCategoriesList();
+            };
+            Grid.SetColumn(toggle, 3);
+            grid.Children.Add(toggle);
+
+            card.Child = grid;
+            CategoriesPanel.Children.Add(card);
+        }
+
+        CleanTotalSizeText.Text = SystemHealthService.FormatBytes(selectedBytes);
+        CleanSubStatusText.Text = selectedBytes > 0
+            ? $"{selectedFiles} arquivos prontos para limpar com segurança"
+            : "Seu sistema está limpinho!";
+    }
+
+    private async void RescanBtn_Click(object sender, RoutedEventArgs e)
+        => await RefreshScanAsync();
+
+    private async void CleanNowBtn_Click(object sender, RoutedEventArgs e)
+        => await RunCleanAsync(silentOsd: false);
+
+    private async Task RunCleanAsync(bool silentOsd)
+    {
+        if (_isCleaning) return;
+        _isCleaning = true;
+        CleanNowBtn.IsEnabled = false;
+        RescanBtn.IsEnabled = false;
+
+        try
+        {
+            var res = await Task.Run(() => _cleaner.CleanSelected(
+                _categories,
+                _settings.Settings.ProtectRecentTemp24h,
+                status => Dispatcher.BeginInvoke(() => CleanSubStatusText.Text = status)));
+
+            _settings.Settings.LastAutoCleanUtc = DateTime.UtcNow;
+            if (res.FreedBytes > 0)
+            {
+                _settings.Settings.TotalBytesFreed += res.FreedBytes;
+            }
+            _settings.SaveSettings();
+            UpdateTotalFreedFooter();
+            UpdateHealthUi();
+
+            await Task.Run(() => _cleaner.ScanAll(_categories, _settings.Settings.ProtectRecentTemp24h));
+            RenderCategoriesList();
+
+            string msg = res.FreedBytes > 0
+                ? $"Zefir liberou {SystemHealthService.FormatBytes(res.FreedBytes)} ({res.DeletedFiles} arquivos)"
+                : "Nenhum arquivo pendente para limpar";
+            CleanSubStatusText.Text = msg;
+
+            if (silentOsd || res.FreedBytes > 0)
+            {
+                _osd.ShowMessage("\uE74D", msg);
+            }
+        }
+        finally
+        {
+            _isCleaning = false;
+            CleanNowBtn.IsEnabled = true;
+            RescanBtn.IsEnabled = true;
+        }
+    }
+
+    private void AutoCleanModeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string mode)
+        {
+            _settings.Settings.AutoCleanMode = mode;
+            _settings.SaveSettings();
+            UpdateAutoCleanButtons();
+        }
+    }
+
+    private void UpdateAutoCleanButtons()
+    {
+        AutoThresholdBtn.Content = _settings.Settings.AutoCleanThresholdMb >= 1024
+            ? $"> {_settings.Settings.AutoCleanThresholdMb / 1024} GB"
+            : $"> {_settings.Settings.AutoCleanThresholdMb} MB";
+
+        var buttons = new[] { AutoOffBtn, AutoStartupBtn, AutoDailyBtn, AutoThresholdBtn };
+        var activeBg = CreateFrozenBrush(_theme.Accent);
+        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+
+        foreach (var b in buttons)
+        {
+            bool active = string.Equals(b.Tag as string, _settings.Settings.AutoCleanMode, StringComparison.OrdinalIgnoreCase);
+            b.Background = active ? activeBg : inactiveBg;
+        }
+    }
+
+    private void UpdateTotalFreedFooter()
+    {
+        TotalFreedFooterText.Text = $"Total já liberado: {SystemHealthService.FormatBytes(_settings.Settings.TotalBytesFreed)}";
+    }
+
+    // ==================== TAB 3: GERENCIADOR DE BOOT ====================
+
+    private void RefreshBootBtn_Click(object sender, RoutedEventArgs e) => RefreshStartupList();
+
+    private void RefreshStartupList()
+    {
+        _startupEntries = StartupService.LoadStartupEntries();
+        StartupListPanel.Children.Clear();
+
+        int enabledCount = _startupEntries.Count(x => x.IsEnabled);
+        BootSummaryText.Text = $"{_startupEntries.Count} programas no boot • {enabledCount} ativos";
+
+        bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
+
+        foreach (var entry in _startupEntries)
+        {
+            var card = new Border
+            {
+                Background = CreateFrozenBrush(_theme.CardBg),
+                BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 5)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var exeIcon = IconService.GetExeIcon(entry.ExePath);
+            if (exeIcon != null)
+            {
+                var img = new Image { Source = exeIcon, Width = 18, Height = 18, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(img, 0);
+                grid.Children.Add(img);
+            }
+            else
+            {
+                var fallback = new TextBlock
+                {
+                    Text = "\uE756",
+                    FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                    FontSize = 14,
+                    Foreground = MutedTextBrush,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(fallback, 0);
+                grid.Children.Add(fallback);
+            }
+
+            var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            var nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+            nameRow.Children.Add(new TextBlock
+            {
+                Text = entry.Name,
+                Foreground = entry.IsEnabled ? PrimaryTextBrush : MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                MaxWidth = 210,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            nameRow.Children.Add(new Border
+            {
+                Background = BadgeBgBrush,
+                CornerRadius = new CornerRadius(2),
+                Padding = new Thickness(4, 0, 4, 0),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = entry.RequiresAdmin ? "SISTEMA" : "USUÁRIO",
+                    Foreground = entry.RequiresAdmin && !isAdmin ? AmberBrush : SecondaryTextBrush,
+                    FontSize = 8.5,
+                    FontWeight = FontWeights.SemiBold
+                }
+            });
+            textStack.Children.Add(nameRow);
+            textStack.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrEmpty(entry.ExePath) ? entry.Command : entry.ExePath,
+                Foreground = MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 9.5,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(textStack, 1);
+            grid.Children.Add(textStack);
+
+            var toggle = new CheckBox
+            {
+                Style = (Style)FindResource("CompactSwitchStyle"),
+                IsChecked = entry.IsEnabled,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            toggle.Click += (_, _) =>
+            {
+                bool want = toggle.IsChecked == true;
+                var (ok, msg) = StartupService.SetEntryEnabled(entry, want);
+                if (!ok) toggle.IsChecked = entry.IsEnabled;
+                _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
+                int act = _startupEntries.Count(x => x.IsEnabled);
+                BootSummaryText.Text = $"{_startupEntries.Count} programas no boot • {act} ativos";
+            };
+            Grid.SetColumn(toggle, 2);
+            grid.Children.Add(toggle);
+
+            card.Child = grid;
+            StartupListPanel.Children.Add(card);
+        }
+    }
+
+    // ==================== TAB 4: AJUSTES WINDOWS & REDE ====================
+
+    private void RefreshTweaksList()
+    {
+        _tweaks = TweaksService.LoadTweaks();
+        TweaksListPanel.Children.Clear();
+
+        foreach (var tweak in _tweaks)
+        {
+            var card = new Border
+            {
+                Background = CreateFrozenBrush(_theme.CardBg),
+                BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 5)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = tweak.Title,
+                Foreground = PrimaryTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold
+            });
+            titleRow.Children.Add(new Border
+            {
+                Background = BadgeBgBrush,
+                CornerRadius = new CornerRadius(2),
+                Padding = new Thickness(4, 0, 4, 0),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = tweak.ImpactTag,
+                    Foreground = CreateFrozenBrush(_theme.AccentHover),
+                    FontSize = 8.5,
+                    FontWeight = FontWeights.SemiBold
+                }
+            });
+            textStack.Children.Add(titleRow);
+            textStack.Children.Add(new TextBlock
+            {
+                Text = tweak.Description,
+                Foreground = MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 10,
+                TextWrapping = TextWrapping.Wrap
+            });
+            Grid.SetColumn(textStack, 0);
+            grid.Children.Add(textStack);
+
+            var toggle = new CheckBox
+            {
+                Style = (Style)FindResource("CompactSwitchStyle"),
+                IsChecked = tweak.IsApplied,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            toggle.Click += (_, _) =>
+            {
+                bool apply = toggle.IsChecked == true;
+                var (ok, msg) = TweaksService.SetTweak(tweak.Id, apply);
+                if (!ok) toggle.IsChecked = tweak.IsApplied;
+                else tweak.IsApplied = apply;
+                _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
+            };
+            Grid.SetColumn(toggle, 1);
+            grid.Children.Add(toggle);
+
+            card.Child = grid;
+            TweaksListPanel.Children.Add(card);
+        }
+    }
+
+    private void FlushDnsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, msg) = TweaksService.FlushDns();
+        _osd.ShowMessage(ok ? "\uE774" : "\uE7BA", msg);
+    }
+
+    private void DnsCloudflareBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, msg) = TweaksService.ApplyFastDns("cloudflare");
+        _osd.ShowMessage(ok ? "\uE774" : "\uE72E", msg);
+    }
+
+    private void DnsGoogleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, msg) = TweaksService.ApplyFastDns("google");
+        _osd.ShowMessage(ok ? "\uE774" : "\uE72E", msg);
+    }
+
+    private void DnsAutoBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, msg) = TweaksService.ApplyFastDns("auto");
+        _osd.ShowMessage(ok ? "\uE774" : "\uE72E", msg);
+    }
+
+    private void RestoreDefaultsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TweaksService.RestoreAllDefaults();
+        RefreshTweaksList();
+        _osd.ShowMessage("\uE777", "Ajustes restaurados para o padrão do Windows");
+    }
+
+    // ==================== CONFIGURAÇÕES & ATALHOS ====================
+
+    private void ElevateAdminBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowsThemeService.RestartAsAdmin())
+        {
+            QuitApplication();
+        }
+    }
+
+    private void SettingsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settingsOpen = true;
+        SyncAllControls();
+        MainView.Visibility = Visibility.Collapsed;
+        SettingsView.Visibility = Visibility.Visible;
+    }
+
+    private void BackToMainBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _recordingHotkeyId = 0;
+        _settingsOpen = false;
+        SettingsView.Visibility = Visibility.Collapsed;
+        MainView.Visibility = Visibility.Visible;
+    }
+
+    private void HideBtn_Click(object sender, RoutedEventArgs e) => HideFlyout();
+
+    private void OnOpacitySliderChanged(double val)
+    {
+        _settings.Settings.Alpha = Math.Clamp(val, 0.45, 1.0);
+        Opacity = _settings.Settings.Alpha;
+        OpacityPercentText.Text = $"{(int)Math.Round(_settings.Settings.Alpha * 100)}%";
+        _settingsSaveTimer.Stop();
+        _settingsSaveTimer.Start();
+    }
+
+    private void TransparentGlassCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.TransparentGlass = TransparentGlassCheck.IsChecked == true;
+        _theme = WindowsThemeService.BuildPalette(
+            WindowsThemeService.GetWindowsAccentColor(),
+            _settings.Settings.TransparentGlass);
+        ApplyTheme();
+        _settings.SaveSettings();
+    }
+
+    private void ProtectRecentCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.ProtectRecentTemp24h = ProtectRecentCheck.IsChecked == true;
+        _settings.SaveSettings();
+        _ = RefreshScanAsync();
+    }
+
+    private void AnimationsCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.Animations = AnimationsCheck.IsChecked == true;
+        _settings.SaveSettings();
+    }
+
+    private void ShowInTaskbarCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.ShowInTaskbar = ShowInTaskbarCheck.IsChecked == true;
+        ShowInTaskbar = _settings.Settings.ShowInTaskbar;
+        _settings.SaveSettings();
+    }
+
+    private void AutostartCheck_Click(object sender, RoutedEventArgs e)
+    {
+        WindowsThemeService.SetAutostart(AutostartCheck.IsChecked == true);
+        AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
+    }
+
+    private void ToggleAutostartFromTray()
+    {
+        WindowsThemeService.SetAutostart(!WindowsThemeService.IsAutostartEnabled());
+        AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
+    }
+
+    private void PinWindowCheck_Click(object sender, RoutedEventArgs e)
+        => _pinnedWindow = PinWindowCheck.IsChecked == true;
+
+    private void AutoGameDetectCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.AutoGameModeDetect = AutoGameDetectCheck.IsChecked == true;
+        _settings.SaveSettings();
+    }
+
+    private void CloseBloatCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.GameModeCloseBloatApps = CloseBloatCheck.IsChecked == true;
+        _settings.SaveSettings();
+    }
+
+    private void BoostPriorityCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.GameModeBoostPriority = BoostPriorityCheck.IsChecked == true;
+        _settings.SaveSettings();
+    }
+
+    private void ThresholdBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && int.TryParse(btn.Tag as string, out int mb))
+        {
+            _settings.Settings.AutoCleanThresholdMb = mb;
+            _settings.SaveSettings();
+            UpdateThresholdButtons();
+            UpdateAutoCleanButtons();
+        }
+    }
+
+    private void UpdateThresholdButtons()
+    {
+        var buttons = new[] { Thresh250Btn, Thresh500Btn, Thresh1024Btn, Thresh2048Btn };
+        var activeBg = CreateFrozenBrush(_theme.Accent);
+        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+
+        foreach (var b in buttons)
+        {
+            bool active = int.TryParse(b.Tag as string, out int val) && val == _settings.Settings.AutoCleanThresholdMb;
+            b.Background = active ? activeBg : inactiveBg;
+        }
+    }
+
+    private void OpenHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _recordingHotkeyId = HotkeyService.OpenHotkeyId;
+        OpenHotkeyBtn.Content = "Pressione a tecla... (Esc cancela)";
+    }
+
+    private void ClearOpenHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.OpenHotkey = "";
+        _settings.SaveSettings();
+        RegisterAllHotkeys();
+    }
+
+    private void GameModeHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _recordingHotkeyId = HotkeyService.GameModeHotkeyId;
+        GameModeHotkeyBtn.Content = "Pressione a tecla... (Esc cancela)";
+    }
+
+    private void ClearGameModeHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.GameModeHotkey = "";
+        _settings.SaveSettings();
+        RegisterAllHotkeys();
+    }
+
+    private void QuickCleanHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _recordingHotkeyId = HotkeyService.QuickCleanHotkeyId;
+        QuickCleanHotkeyBtn.Content = "Pressione a tecla... (Esc cancela)";
+    }
+
+    private void ClearQuickCleanHotkeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.QuickCleanHotkey = "";
+        _settings.SaveSettings();
+        RegisterAllHotkeys();
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_recordingHotkeyId != 0)
+        {
+            HandleHotkeyRecording(e);
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            if (_settingsOpen) BackToMainBtn_Click(this, new RoutedEventArgs());
+            else HideFlyout();
+            e.Handled = true;
+        }
+    }
+
+    private void HandleHotkeyRecording(KeyEventArgs e)
+    {
+        e.Handled = true;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.Escape)
+        {
+            _recordingHotkeyId = 0;
+            RegisterAllHotkeys();
+            return;
+        }
+
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+        {
+            return;
+        }
+
+        var parts = new List<string>();
+        var mods = Keyboard.Modifiers;
+        if (mods.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
+        if (mods.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
+        if (mods.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
+        if (mods.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
+
+        string keyName = key.ToString();
+        if (keyName.Length == 2 && keyName[0] == 'D' && char.IsDigit(keyName[1]))
+            keyName = keyName[1].ToString();
+
+        parts.Add(keyName);
+        string combo = string.Join("+", parts);
+
+        int id = _recordingHotkeyId;
+        _recordingHotkeyId = 0;
+
+        if (id == HotkeyService.OpenHotkeyId) _settings.Settings.OpenHotkey = combo;
+        else if (id == HotkeyService.GameModeHotkeyId) _settings.Settings.GameModeHotkey = combo;
+        else if (id == HotkeyService.QuickCleanHotkeyId) _settings.Settings.QuickCleanHotkey = combo;
+
+        _settings.SaveSettings();
+        RegisterAllHotkeys();
+        StatusText.Text = $"Atalho salvo: {combo}";
+    }
+
+    // ==================== ATUALIZAÇÕES & SAÍDA ====================
+
+    private void CheckUpdatesBtn_Click(object sender, RoutedEventArgs e)
+        => _ = CheckUpdatesAsync(showUpToDateMsg: true);
+
+    private async Task CheckUpdatesAsync(bool showUpToDateMsg)
+    {
+        if (showUpToDateMsg) StatusText.Text = "Verificando atualizações...";
+        try
+        {
+            var info = await UpdateService.CheckForUpdateAsync();
+            if (info != null)
+            {
+                _pendingUpdate = info;
+                UpdateBannerText.Text = $"Nova versão v{info.Version} disponível!";
+                UpdateBanner.Visibility = Visibility.Visible;
+                StatusText.Text = $"Atualização v{info.Version} pronta";
+            }
+            else if (showUpToDateMsg)
+            {
+                StatusText.Text = $"Zefir v{App.AppVersion} está atualizado";
+            }
+        }
+        catch
+        {
+            if (showUpToDateMsg) StatusText.Text = "Nenhuma release publicada ainda";
+        }
+    }
+
+    private async void UpdateNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate == null) return;
+        UpdateNowBtn.IsEnabled = false;
+        UpdateBannerText.Text = "Baixando atualização...";
+
+        try
+        {
+            bool applied = await UpdateService.DownloadAndApplyAsync(
+                _pendingUpdate,
+                pct => Dispatcher.BeginInvoke(() => UpdateBannerText.Text = $"Baixando v{_pendingUpdate.Version}... {pct}%"));
+            if (applied) QuitApplication();
+        }
+        catch (Exception ex)
+        {
+            App.LogError("MainWindow.UpdateNowBtn_Click", ex);
+            UpdateBannerText.Text = "Falha ao baixar atualização";
+            UpdateNowBtn.IsEnabled = true;
+        }
+    }
+
+    private void QuitBtn_Click(object sender, RoutedEventArgs e) => QuitApplication();
+
+    private void QuitApplication()
+    {
+        try
+        {
+            SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+            if (_gameMode.IsActive) _gameMode.Deactivate();
+            _settings.SaveSettings();
+            _hotkey.Dispose();
+            _tray.Dispose();
+            _osd.Close();
+        }
+        catch
+        {
+        }
+        System.Windows.Application.Current.Shutdown();
+    }
+}
