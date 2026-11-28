@@ -57,6 +57,7 @@ public partial class MainWindow : Window
     private bool _isScanning;
     private bool _isCleaning;
     private int _recordingHotkeyId;
+    private int _detectedGameTicks;
     private UpdateInfo? _pendingUpdate;
     private DateTime _lastAutoCleanCheckUtc = DateTime.MinValue;
 
@@ -138,7 +139,10 @@ public partial class MainWindow : Window
             if (_settings.Settings.AutoCleanMode.Equals("startup", StringComparison.OrdinalIgnoreCase))
             {
                 await Task.Delay(3000);
-                await Dispatcher.InvokeAsync(() => _ = RunCleanAsync(silentOsd: true));
+                if (_gameMode.FindRunningWatchedGame() == null)
+                {
+                    await Dispatcher.InvokeAsync(() => _ = RunCleanAsync(silentOsd: true));
+                }
             }
         });
 
@@ -316,29 +320,42 @@ public partial class MainWindow : Window
 
     private async Task RunBackgroundMonitorTickAsync()
     {
-        // 1. Detecção automática de jogos para Modo Game
+        string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
+
+        // 1. Detecção automática de jogos para Modo Game (aguarda 2 ciclos = ~12s para o jogo/DirectX/anti-cheat estabilizarem)
         if (_settings.Settings.AutoGameModeDetect)
         {
-            string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
             if (runningGame != null && !_gameMode.IsActive)
             {
-                var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
-                UpdateGameModeUi();
-                string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
-                    ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
-                    : "";
-                _osd.ShowMessage("\uE7FC", $"Modo Game ON ({runningGame}){ramInfo}");
+                _detectedGameTicks++;
+                if (_detectedGameTicks >= 2)
+                {
+                    var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
+                    UpdateGameModeUi();
+                    string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
+                        ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
+                        : "";
+                    _osd.ShowMessage("\uE7FC", $"Modo Game ON ({runningGame}){ramInfo}", suppressInFullscreen: true);
+                }
             }
-            else if (runningGame == null && _gameMode.IsActive && _gameMode.ActivatedAutomatically)
+            else if (runningGame == null)
             {
-                await Task.Run(() => _gameMode.Deactivate());
-                UpdateGameModeUi();
-                _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado");
+                _detectedGameTicks = 0;
+                if (_gameMode.IsActive && _gameMode.ActivatedAutomatically)
+                {
+                    await Task.Run(() => _gameMode.Deactivate());
+                    UpdateGameModeUi();
+                    _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado", suppressInFullscreen: true);
+                }
             }
         }
+        else
+        {
+            _detectedGameTicks = 0;
+        }
 
-        // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min)
-        if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive)
+        // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo aberto)
+        if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive && runningGame == null)
         {
             _lastAutoCleanCheckUtc = DateTime.UtcNow;
             string mode = _settings.Settings.AutoCleanMode;
@@ -707,7 +724,7 @@ public partial class MainWindow : Window
 
             if (silentOsd || res.FreedBytes > 0)
             {
-                _osd.ShowMessage("\uE74D", msg);
+                _osd.ShowMessage("\uE74D", msg, suppressInFullscreen: silentOsd);
             }
         }
         finally
@@ -822,10 +839,11 @@ public partial class MainWindow : Window
                 Padding = new Thickness(4, 0, 4, 0),
                 Margin = new Thickness(6, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = entry.IsProtected ? entry.ProtectionReason : null,
                 Child = new TextBlock
                 {
-                    Text = entry.RequiresAdmin ? "SISTEMA" : "USUÁRIO",
-                    Foreground = entry.RequiresAdmin && !isAdmin ? AmberBrush : SecondaryTextBrush,
+                    Text = entry.IsProtected ? "PROTEGIDO" : (entry.RequiresAdmin ? "SISTEMA" : "USUÁRIO"),
+                    Foreground = entry.IsProtected ? EmeraldBrush : (entry.RequiresAdmin && !isAdmin ? AmberBrush : SecondaryTextBrush),
                     FontSize = 8.5,
                     FontWeight = FontWeights.SemiBold
                 }
@@ -833,7 +851,9 @@ public partial class MainWindow : Window
             textStack.Children.Add(nameRow);
             textStack.Children.Add(new TextBlock
             {
-                Text = string.IsNullOrEmpty(entry.ExePath) ? entry.Command : entry.ExePath,
+                Text = entry.IsProtected
+                    ? $"{entry.ProtectionReason} • {(string.IsNullOrEmpty(entry.ExePath) ? entry.Command : entry.ExePath)}"
+                    : (string.IsNullOrEmpty(entry.ExePath) ? entry.Command : entry.ExePath),
                 Foreground = MutedTextBrush,
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 9.5,
@@ -846,6 +866,8 @@ public partial class MainWindow : Window
             {
                 Style = (Style)FindResource("CompactSwitchStyle"),
                 IsChecked = entry.IsEnabled,
+                IsEnabled = !entry.IsProtected || !entry.IsEnabled,
+                ToolTip = entry.IsProtected ? $"Protegido: {entry.ProtectionReason}" : null,
                 VerticalAlignment = VerticalAlignment.Center
             };
             toggle.Click += (_, _) =>

@@ -44,6 +44,8 @@ public sealed class StartupEntry
     public required string ExePath { get; init; }
     public required string RegistryScope { get; init; } // "HKCU" ou "HKLM"
     public bool IsEnabled { get; set; }
+    public bool IsProtected { get; init; }
+    public string ProtectionReason { get; init; } = "";
     public bool RequiresAdmin => RegistryScope.Equals("HKLM", System.StringComparison.OrdinalIgnoreCase);
 }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -135,10 +136,11 @@ public sealed class CleanerService
             new()
             {
                 Id = "win_update_prefetch",
-                Name = "Windows Update & Prefetch",
-                Description = "Downloads antigos de atualização e cache Prefetch",
+                Name = "Windows Update & Prefetch (opcional)",
+                Description = "Downloads antigos (>24h) e Prefetch — desativado por padrão",
                 Glyph = "\uE895",
                 RequiresAdmin = true,
+                RespectRecentAgeGuard = true,
                 TargetDirectories = new List<string>
                 {
                     Path.Combine(winDir, "SoftwareDistribution", "Download"),
@@ -186,6 +188,12 @@ public sealed class CleanerService
         }
     }
 
+    private static readonly string[] ProtectedTempKeywords =
+    {
+        "vanguard", "riot", "epic", "fortnite", "easyanticheat", "battleye",
+        "nvidia", "amd", "vulkan", "d3d", "directx"
+    };
+
     public CleanResult CleanSelected(
         List<CleanupCategory> categories,
         bool protectRecent24h,
@@ -194,6 +202,7 @@ public sealed class CleanerService
     {
         var result = new CleanResult();
         DateTime cutoffUtc = DateTime.UtcNow.AddHours(-24);
+        HashSet<string> runningProcs = GetRunningProcessNames();
 
         foreach (var cat in categories.Where(c => c.IsEnabled))
         {
@@ -230,10 +239,26 @@ public sealed class CleanerService
             else
             {
                 bool applyGuard = protectRecent24h && cat.RespectRecentAgeGuard;
+                bool protectCriticalTemp = cat.Id is "user_temp" or "win_temp";
+                bool checkAppRunning = cat.Id is "browser_cache" or "app_caches";
+
                 foreach (string dir in cat.TargetDirectories)
                 {
                     if (!Directory.Exists(dir)) continue;
-                    var (freed, deleted, skipped) = CleanDirectorySafe(dir, cat.FilePattern, applyGuard, cutoffUtc, deleteRootDir: false);
+
+                    // Nunca limpa GPUCache/Cache de navegador ou Discord/Spotify/VS Code enquanto o app estiver aberto
+                    if (checkAppRunning && IsTargetAppRunning(dir, runningProcs))
+                    {
+                        continue;
+                    }
+
+                    var (freed, deleted, skipped) = CleanDirectorySafe(
+                        dir,
+                        cat.FilePattern,
+                        applyGuard,
+                        cutoffUtc,
+                        deleteRootDir: false,
+                        protectCriticalTempNames: protectCriticalTemp);
                     result.FreedBytes += freed;
                     result.DeletedFiles += deleted;
                     result.SkippedFiles += skipped;
@@ -245,6 +270,55 @@ public sealed class CleanerService
         }
 
         return result;
+    }
+
+    private static HashSet<string> GetRunningProcessNames()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try { set.Add(p.ProcessName); }
+                catch { }
+                finally { p.Dispose(); }
+            }
+        }
+        catch { }
+        return set;
+    }
+
+    private static bool IsTargetAppRunning(string dirPath, HashSet<string> running)
+    {
+        if (dirPath.Contains(@"\Google\Chrome\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("chrome");
+        if (dirPath.Contains(@"\Microsoft\Edge\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("msedge");
+        if (dirPath.Contains(@"\BraveSoftware\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("brave");
+        if (dirPath.Contains(@"\Opera Software\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("opera");
+        if (dirPath.Contains(@"\Mozilla\Firefox\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("firefox");
+        if (dirPath.Contains(@"\discord\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("Discord") || running.Contains("DiscordPTB") || running.Contains("DiscordCanary");
+        if (dirPath.Contains(@"\Spotify\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("Spotify");
+        if (dirPath.Contains(@"\Code\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("Code");
+        if (dirPath.Contains(@"\Microsoft\Teams\", StringComparison.OrdinalIgnoreCase))
+            return running.Contains("Teams") || running.Contains("ms-teams");
+        return false;
+    }
+
+    private static bool HasProtectedTempKeyword(string pathOrName)
+    {
+        foreach (string kw in ProtectedTempKeywords)
+        {
+            if (pathOrName.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private static (long Bytes, int Count) ScanDirectorySafe(string root, string pattern, bool applyGuard, DateTime cutoffUtc)
@@ -289,7 +363,7 @@ public sealed class CleanerService
     }
 
     private static (long Freed, int Deleted, int Skipped) CleanDirectorySafe(
-        string dir, string pattern, bool applyGuard, DateTime cutoffUtc, bool deleteRootDir)
+        string dir, string pattern, bool applyGuard, DateTime cutoffUtc, bool deleteRootDir, bool protectCriticalTempNames = false)
     {
         long freed = 0;
         int deleted = 0;
@@ -301,6 +375,11 @@ public sealed class CleanerService
             {
                 try
                 {
+                    if (protectCriticalTempNames && HasProtectedTempKeyword(Path.GetFileName(file)))
+                    {
+                        skipped++;
+                        continue;
+                    }
                     var fi = new FileInfo(file);
                     if (applyGuard && fi.LastWriteTimeUtc > cutoffUtc)
                     {
@@ -325,7 +404,8 @@ public sealed class CleanerService
                 {
                     var di = new DirectoryInfo(sub);
                     if (di.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                    var subRes = CleanDirectorySafe(sub, pattern, applyGuard, cutoffUtc, deleteRootDir: true);
+                    if (protectCriticalTempNames && HasProtectedTempKeyword(di.Name)) continue;
+                    var subRes = CleanDirectorySafe(sub, pattern, applyGuard, cutoffUtc, deleteRootDir: true, protectCriticalTempNames);
                     freed += subRes.Freed;
                     deleted += subRes.Deleted;
                     skipped += subRes.Skipped;

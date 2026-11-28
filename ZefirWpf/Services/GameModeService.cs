@@ -34,7 +34,7 @@ public sealed class GameModeService
 
     public string GetActivePowerPlanName()
     {
-        string output = RunPowerCfg("/getactivescheme");
+        string output = RunPowerCfg("/getactivescheme").Output;
         if (string.IsNullOrWhiteSpace(output)) return "Padrão";
 
         int parenStart = output.IndexOf('(');
@@ -48,7 +48,7 @@ public sealed class GameModeService
 
     public string GetActivePowerPlanGuid()
     {
-        string output = RunPowerCfg("/getactivescheme");
+        string output = RunPowerCfg("/getactivescheme").Output;
         var m = GuidRegex.Match(output);
         return m.Success ? m.Groups[1].Value : "";
     }
@@ -56,8 +56,9 @@ public sealed class GameModeService
     public bool SetPowerPlan(string guid)
     {
         if (string.IsNullOrWhiteSpace(guid)) return false;
-        string res = RunPowerCfg($"/setactive {guid}");
-        return !res.Contains("erro", StringComparison.OrdinalIgnoreCase) &&
+        var (exitCode, res) = RunPowerCfg($"/setactive {guid}");
+        return exitCode == 0 &&
+               !res.Contains("erro", StringComparison.OrdinalIgnoreCase) &&
                !res.Contains("invalid", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -153,6 +154,13 @@ public sealed class GameModeService
         return null;
     }
 
+    private static readonly HashSet<string> NeverKillShellProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GameBarPresenceWriter", "GameBar", "WidgetService", "Widgets",
+        "PhoneExperienceHost", "YourPhone", "SearchHost", "SearchApp",
+        "explorer", "dwm", "ShellExperienceHost", "StartMenuExperienceHost"
+    };
+
     private int CloseSafeBackgroundBloat()
     {
         var bloat = _settings.Settings.BackgroundBloatProcesses;
@@ -165,11 +173,27 @@ public sealed class GameModeService
         {
             try
             {
-                if (proc.Id <= 4 || proc.Id == selfPid) continue;
-                if (!bloat.Contains(proc.ProcessName)) continue;
+                if (proc.Id <= 4 || proc.Id == selfPid || proc.SessionId == 0) continue;
+                string name = proc.ProcessName;
+                if (!bloat.Contains(name)) continue;
+                if (NeverKillShellProcesses.Contains(name) || SystemHealthService.IsProtectedProcess(name)) continue;
 
-                proc.Kill(entireProcessTree: false);
-                closed++;
+                // Tenta fechamento educado antes de encerrar o processo
+                try
+                {
+                    if (proc.CloseMainWindow() && proc.WaitForExit(1200))
+                    {
+                        closed++;
+                        continue;
+                    }
+                }
+                catch { }
+
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: false);
+                    closed++;
+                }
             }
             catch { }
             finally
@@ -195,7 +219,13 @@ public sealed class GameModeService
 
     private static void TryBoostProcessPriority(string processName)
     {
-        if (AntiCheatProtectedGames.Contains(processName)) return;
+        if (AntiCheatProtectedGames.Contains(processName) ||
+            processName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase) ||
+            processName.StartsWith("Fortnite", StringComparison.OrdinalIgnoreCase) ||
+            processName.StartsWith("Riot", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
 
         foreach (var proc in Process.GetProcessesByName(processName))
         {
@@ -216,7 +246,7 @@ public sealed class GameModeService
         }
     }
 
-    private static string RunPowerCfg(string args)
+    private static (int ExitCode, string Output) RunPowerCfg(string args)
     {
         try
         {
@@ -228,14 +258,14 @@ public sealed class GameModeService
                 CreateNoWindow = true
             };
             using var p = Process.Start(psi);
-            if (p == null) return "";
+            if (p == null) return (-1, "");
             string output = p.StandardOutput.ReadToEnd();
             p.WaitForExit(3000);
-            return output;
+            return (p.ExitCode, output);
         }
         catch
         {
-            return "";
+            return (-1, "");
         }
     }
 }

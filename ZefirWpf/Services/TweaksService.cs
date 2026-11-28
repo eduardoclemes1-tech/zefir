@@ -172,7 +172,8 @@ public static class TweaksService
         {
             if (provider.Equals("auto", StringComparison.OrdinalIgnoreCase))
             {
-                RunNetsh($"interface ip set dns name=\"{ifaceName}\" source=dhcp");
+                bool okDhcp = RunNetsh($"interface ip set dns name=\"{ifaceName}\" source=dhcp");
+                if (!okDhcp) return (false, $"Não foi possível restaurar DNS em {ifaceName}.");
                 FlushDns();
                 return (true, $"DNS restaurado (DHCP) em {ifaceName}");
             }
@@ -184,7 +185,8 @@ public static class TweaksService
                 _ => ("1.1.1.1", "1.0.0.1", "Cloudflare 1.1.1.1")
             };
 
-            RunNetsh($"interface ip set dns name=\"{ifaceName}\" static {primary}");
+            bool okPrimary = RunNetsh($"interface ip set dns name=\"{ifaceName}\" static {primary}");
+            if (!okPrimary) return (false, $"Falha ao aplicar DNS em {ifaceName}.");
             RunNetsh($"interface ip add dns name=\"{ifaceName}\" {secondary} index=2");
             FlushDns();
             return (true, $"DNS {label} aplicado em {ifaceName}");
@@ -196,17 +198,40 @@ public static class TweaksService
         }
     }
 
+    private static readonly string[] VirtualAdapterKeywords =
+    {
+        "vEthernet", "WSL", "Hyper-V", "Radmin", "Hamachi", "ZeroTier", "Tailscale",
+        "WireGuard", "TAP-", "Wintun", "VMware", "VirtualBox", "OpenVPN", "NordLynx",
+        "Cloudflare", "Bluetooth", "Virtual", "Pseudo"
+    };
+
+    private static bool IsVirtualOrVpnAdapter(NetworkInterface n)
+    {
+        string info = $"{n.Name} {n.Description}";
+        foreach (string kw in VirtualAdapterKeywords)
+        {
+            if (info.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     private static string? GetPrimaryActiveInterfaceName()
     {
         try
         {
-            var active = NetworkInterface.GetAllNetworkInterfaces()
-                .FirstOrDefault(n =>
+            var candidates = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n =>
                     n.OperationalStatus == OperationalStatus.Up &&
-                    n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                    n.NetworkInterfaceType != NetworkInterfaceType.Tunnel &&
-                    n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork));
-            return active?.Name;
+                    (n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                     n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
+                    !IsVirtualOrVpnAdapter(n) &&
+                    n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))
+                .ToList();
+
+            var physical = candidates.FirstOrDefault(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet)
+                           ?? candidates.FirstOrDefault();
+            return physical?.Name;
         }
         catch
         {
@@ -214,7 +239,7 @@ public static class TweaksService
         }
     }
 
-    private static void RunNetsh(string args)
+    private static bool RunNetsh(string args)
     {
         var psi = new ProcessStartInfo("netsh.exe", args)
         {
@@ -222,7 +247,9 @@ public static class TweaksService
             CreateNoWindow = true
         };
         using var p = Process.Start(psi);
-        p?.WaitForExit(4000);
+        if (p == null) return false;
+        p.WaitForExit(4000);
+        return p.ExitCode == 0;
     }
 
     private static bool IsGameDvrDisabled()

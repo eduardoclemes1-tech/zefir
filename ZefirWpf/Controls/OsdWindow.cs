@@ -16,12 +16,46 @@ public sealed class OsdWindow : Window
     private const int WsExTransparent = 0x00000020;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private const uint MonitorDefaultToNearest = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int cbSize;
+        public NativeRect rcMonitor;
+        public NativeRect rcWork;
+        public uint dwFlags;
+    }
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
 
     private readonly Border _border;
     private readonly TextBlock _iconText;
@@ -76,12 +110,16 @@ public sealed class OsdWindow : Window
 
         Content = _border;
 
-        SourceInitialized += (_, _) =>
+        SourceInitialized += (_, _) => ApplyNoActivateExStyle();
+
+        // Pré-cria o handle e aplica WS_EX_NOACTIVATE antes do primeiro Show()
+        // para nunca roubar foco nem derrubar jogos em Tela Cheia Exclusiva (FSE).
+        try
         {
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            int ex = GetWindowLong(hwnd, GwlExStyle);
-            SetWindowLong(hwnd, GwlExStyle, ex | WsExTransparent | WsExToolWindow | WsExNoActivate);
-        };
+            _ = new WindowInteropHelper(this).EnsureHandle();
+            ApplyNoActivateExStyle();
+        }
+        catch { }
 
         _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1850) };
         _hideTimer.Tick += (_, _) =>
@@ -91,6 +129,40 @@ public sealed class OsdWindow : Window
             fade.Completed += (_, _) => { if (!_hideTimer.IsEnabled) Hide(); };
             BeginAnimation(OpacityProperty, fade);
         };
+    }
+
+    private void ApplyNoActivateExStyle()
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        int ex = GetWindowLong(hwnd, GwlExStyle);
+        SetWindowLong(hwnd, GwlExStyle, ex | WsExTransparent | WsExToolWindow | WsExNoActivate);
+    }
+
+    public static bool IsForegroundFullscreen()
+    {
+        try
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == GetDesktopWindow() || fg == GetShellWindow())
+                return false;
+
+            if (!GetWindowRect(fg, out NativeRect rect)) return false;
+            IntPtr mon = MonitorFromWindow(fg, MonitorDefaultToNearest);
+            if (mon == IntPtr.Zero) return false;
+
+            var mi = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfo(mon, ref mi)) return false;
+
+            return rect.Left <= mi.rcMonitor.Left &&
+                   rect.Top <= mi.rcMonitor.Top &&
+                   rect.Right >= mi.rcMonitor.Right &&
+                   rect.Bottom >= mi.rcMonitor.Bottom;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public void ApplyTheme(FluentThemePalette theme)
@@ -103,19 +175,29 @@ public sealed class OsdWindow : Window
         _border.BorderBrush = bd;
     }
 
-    public void ShowMessage(string mdl2Glyph, string text)
+    public void ShowMessage(string mdl2Glyph, string text, bool suppressInFullscreen = false)
     {
+        if (suppressInFullscreen && IsForegroundFullscreen())
+            return;
+
         _hideTimer.Stop();
         BeginAnimation(OpacityProperty, null);
 
         _iconText.Text = mdl2Glyph;
         _msgText.Text = text;
 
+        Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Rect workArea = SystemParameters.WorkArea;
+        double estWidth = DesiredSize.Width > 0 ? DesiredSize.Width : 240;
+        double estHeight = DesiredSize.Height > 0 ? DesiredSize.Height : 40;
+        Left = workArea.Right - estWidth - 14;
+        Top = workArea.Bottom - estHeight - 14;
+
+        ApplyNoActivateExStyle();
         Opacity = 0.96;
         Show();
         UpdateLayout();
 
-        Rect workArea = SystemParameters.WorkArea;
         Left = workArea.Right - ActualWidth - 14;
         Top = workArea.Bottom - ActualHeight - 14;
 

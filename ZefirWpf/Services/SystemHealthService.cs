@@ -23,21 +23,50 @@ public static class SystemHealthService
         "dwm", "explorer", "csrss", "wininit", "winlogon", "services", "lsass", "smss",
         "svchost", "sihost", "fontdrvhost", "audiodg", "conhost", "RuntimeBroker",
         "ShellExperienceHost", "StartMenuExperienceHost", "TextInputHost", "ctfmon",
+        "SearchHost", "SearchApp", "ApplicationFrameHost", "SystemSettings",
+        "GameBar", "GameBarPresenceWriter", "WidgetService", "Widgets",
         "Taskmgr", "System", "Idle", "Registry", "Memory Compression", "SecurityHealthService",
-        "MsMpEng", "NisSrv",
+        "SecurityHealthSystray", "MsMpEng", "NisSrv",
 
         // Drivers de GPU (NVIDIA / AMD / Intel)
         "NVDisplay.Container", "nvcontainer", "NVIDIA Web Helper", "NVIDIA Share", "nvsphelper64",
         "RadeonSoftware", "AMDRSServ", "AMDRSSrcExt", "atiesrxx", "atieclxx", "cncmd",
         "igfxEM", "igfxHK", "igfxTray", "IntelGraphicsSoftware",
 
-        // Anti-cheats de kernel e clientes de jogos
+        // Overlays, áudio/gravação e drivers de periféricos (evita crash/tela preta em jogos)
+        "Discord", "DiscordPTB", "DiscordCanary", "obs64", "obs32", "MedalEncoder",
+        "Overwolf", "OverwolfBrowser", "RTSS", "MSIAfterburner",
+        "SteelSeriesGG", "RazerCentral", "lghub_agent", "iCUE",
+
+        // Anti-cheats de kernel, launchers e jogos populares
         "vgc", "vgtray", "RiotClientServices", "RiotClientUx", "RiotClientCrashHandler",
         "VALORANT", "VALORANT-Win64-Shipping", "LeagueClient", "LeagueClientUx", "League of Legends",
         "EasyAntiCheat", "EasyAntiCheat_EOS", "BEService", "BEDaisy",
         "FortniteClient-Win64-Shipping", "FortniteClient-Win64-Shipping_EAC_EOS", "FortniteLauncher",
-        "EpicGamesLauncher", "EpicWebHelper", "steam", "steamwebhelper", "steamservice"
+        "EpicGamesLauncher", "EpicWebHelper", "steam", "steamwebhelper", "steamservice",
+        "cs2", "GTA5", "dota2", "Overwatch", "RocketLeague", "RobloxPlayerBeta",
+        "javaw", "eldenring", "Cyberpunk2077", "r5apex", "RainbowSix", "TslGame",
+        "UnrealCEFSubProcess", "CrashReportClient"
     };
+
+    private static readonly string[] ProtectedPrefixes =
+    {
+        "VALORANT", "Fortnite", "Riot", "Epic", "EasyAntiCheat", "BattlEye",
+        "NVIDIA", "nvcontainer", "NVDisplay", "nvsphelper",
+        "AMDRS", "Radeon", "igfx", "IntelGraphics", "Discord"
+    };
+
+    public static bool IsProtectedProcess(string processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return true;
+        if (ProtectedProcesses.Contains(processName)) return true;
+        foreach (string prefix in ProtectedPrefixes)
+        {
+            if (processName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct MemoryStatusEx
@@ -127,7 +156,7 @@ public static class SystemHealthService
             {
                 if (proc.Id <= 4 || proc.Id == selfPid || (uint)proc.Id == foregroundPid) continue;
                 string name = proc.ProcessName;
-                if (ProtectedProcesses.Contains(name)) continue;
+                if (IsProtectedProcess(name)) continue;
                 if (skipProcessNames != null && skipProcessNames.Contains(name)) continue;
 
                 // Nunca mexe em processos sem sessão de usuário (Session 0 = serviços/drivers de sistema)

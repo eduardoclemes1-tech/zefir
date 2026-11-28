@@ -7,6 +7,8 @@ namespace Zefir.Services;
 
 public class UserSettings
 {
+    public int SettingsSchemaVersion { get; set; } = 2;
+
     public double Alpha { get; set; } = 0.94;
     public bool TransparentGlass { get; set; } = true;
     public bool Animations { get; set; } = true;
@@ -29,7 +31,8 @@ public class UserSettings
 
     public HashSet<string> DisabledCategories { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        "gpu_shaders" // Desativado por padrão: só deve ser limpo com todos os jogos fechados
+        "gpu_shaders",        // Desativado por padrão: só deve ser limpo com todos os jogos fechados
+        "win_update_prefetch" // Desativado por padrão: opcional (Prefetch acelera abertura de apps)
     };
 
     public HashSet<string> WatchedGameProcesses { get; set; } = CreateDefaultGames();
@@ -54,6 +57,7 @@ public class UserSettings
         "RobloxPlayerBeta"
     };
 
+    // Apenas apps independentes do usuário — nunca inclui processos do shell/GameBar do Windows
     public static HashSet<string> CreateDefaultBloat() => new(StringComparer.OrdinalIgnoreCase)
     {
         "OneDrive",
@@ -61,12 +65,7 @@ public class UserSettings
         "ms-teams",
         "AdobeUpdateService",
         "CCXProcess",
-        "Creative Cloud",
-        "YourPhone",
-        "PhoneExperienceHost",
-        "WidgetService",
-        "Widgets",
-        "GameBarPresenceWriter"
+        "Creative Cloud"
     };
 }
 
@@ -106,7 +105,33 @@ public class SettingsService
                     loaded.WatchedGameProcesses ??= UserSettings.CreateDefaultGames();
                     loaded.BackgroundBloatProcesses ??= UserSettings.CreateDefaultBloat();
                     loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
+
+                    bool migrated = false;
+                    if (loaded.SettingsSchemaVersion < 2)
+                    {
+                        // Migração automática de segurança para quem atualizou da v1.0.x / v1.1.0:
+                        // desativa limpeza automática de shaders/prefetch, desativa boost de prioridade
+                        // e remove processos do shell do Windows da lista de encerramento do Modo Game.
+                        loaded.DisabledCategories.Add("gpu_shaders");
+                        loaded.DisabledCategories.Add("win_update_prefetch");
+                        loaded.GameModeBoostPriority = false;
+
+                        string[] unsafeShellTargets =
+                        {
+                            "GameBarPresenceWriter", "GameBar", "WidgetService", "Widgets",
+                            "PhoneExperienceHost", "YourPhone", "SearchApp", "SearchHost"
+                        };
+                        foreach (string s in unsafeShellTargets)
+                        {
+                            loaded.BackgroundBloatProcesses.Remove(s);
+                        }
+
+                        loaded.SettingsSchemaVersion = 2;
+                        migrated = true;
+                    }
+
                     Settings = loaded;
+                    if (migrated) SaveSettings();
                 }
             }
         }
