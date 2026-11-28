@@ -24,10 +24,13 @@ public class UserSettings
 
     public bool AutoGameModeDetect { get; set; } = true;
     public bool GameModeCloseBloatApps { get; set; } = true;
-    public bool GameModeBoostPriority { get; set; } = true;
+    public bool GameModeBoostPriority { get; set; } = false;
     public string SavedPreviousPowerPlanGuid { get; set; } = "";
 
-    public HashSet<string> DisabledCategories { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> DisabledCategories { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gpu_shaders" // Desativado por padrão: só deve ser limpo com todos os jogos fechados
+    };
 
     public HashSet<string> WatchedGameProcesses { get; set; } = CreateDefaultGames();
     public HashSet<string> BackgroundBloatProcesses { get; set; } = CreateDefaultBloat();

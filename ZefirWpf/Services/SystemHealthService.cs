@@ -12,6 +12,33 @@ public static class SystemHealthService
     private const uint ProcessSetQuota = 0x0100;
     private const uint ProcessQueryLimitedInfo = 0x1000;
 
+    /// <summary>
+    /// Lista blindada de processos que NUNCA sofrem EmptyWorkingSet:
+    /// compositor de vídeo (dwm), shell do Windows, drivers de GPU, áudio e anti-cheats/jogos.
+    /// Evita tela preta, travamento do DWM ou conflito com Vanguard/EAC/BattlEye.
+    /// </summary>
+    private static readonly HashSet<string> ProtectedProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Compositor de vídeo, shell e núcleo do Windows
+        "dwm", "explorer", "csrss", "wininit", "winlogon", "services", "lsass", "smss",
+        "svchost", "sihost", "fontdrvhost", "audiodg", "conhost", "RuntimeBroker",
+        "ShellExperienceHost", "StartMenuExperienceHost", "TextInputHost", "ctfmon",
+        "Taskmgr", "System", "Idle", "Registry", "Memory Compression", "SecurityHealthService",
+        "MsMpEng", "NisSrv",
+
+        // Drivers de GPU (NVIDIA / AMD / Intel)
+        "NVDisplay.Container", "nvcontainer", "NVIDIA Web Helper", "NVIDIA Share", "nvsphelper64",
+        "RadeonSoftware", "AMDRSServ", "AMDRSSrcExt", "atiesrxx", "atieclxx", "cncmd",
+        "igfxEM", "igfxHK", "igfxTray", "IntelGraphicsSoftware",
+
+        // Anti-cheats de kernel e clientes de jogos
+        "vgc", "vgtray", "RiotClientServices", "RiotClientUx", "RiotClientCrashHandler",
+        "VALORANT", "VALORANT-Win64-Shipping", "LeagueClient", "LeagueClientUx", "League of Legends",
+        "EasyAntiCheat", "EasyAntiCheat_EOS", "BEService", "BEDaisy",
+        "FortniteClient-Win64-Shipping", "FortniteClient-Win64-Shipping_EAC_EOS", "FortniteLauncher",
+        "EpicGamesLauncher", "EpicWebHelper", "steam", "steamwebhelper", "steamservice"
+    };
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct MemoryStatusEx
     {
@@ -38,6 +65,12 @@ public static class SystemHealthService
     [DllImport("psapi.dll", SetLastError = true)]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
     public static SystemHealthInfo GetHealthSnapshot()
     {
         double totalRamGb = 0, usedRamGb = 0;
@@ -54,9 +87,7 @@ public static class SystemHealthService
                 ramPct = (int)mem.dwMemoryLoad;
             }
         }
-        catch
-        {
-        }
+        catch { }
 
         double diskFreeGb = 0, diskTotalGb = 0;
         int diskUsedPct = 0;
@@ -71,9 +102,7 @@ public static class SystemHealthService
                 diskUsedPct = (int)Math.Round(((drive.TotalSize - drive.AvailableFreeSpace) / (double)drive.TotalSize) * 100.0);
             }
         }
-        catch
-        {
-        }
+        catch { }
 
         return new SystemHealthInfo
         {
@@ -90,13 +119,19 @@ public static class SystemHealthService
     {
         ulong availBefore = GetAvailablePhysicalMemory();
         int selfPid = Environment.ProcessId;
+        uint foregroundPid = GetForegroundPid();
 
         foreach (var proc in Process.GetProcesses())
         {
             try
             {
-                if (proc.Id <= 4 || proc.Id == selfPid) continue;
-                if (skipProcessNames != null && skipProcessNames.Contains(proc.ProcessName)) continue;
+                if (proc.Id <= 4 || proc.Id == selfPid || (uint)proc.Id == foregroundPid) continue;
+                string name = proc.ProcessName;
+                if (ProtectedProcesses.Contains(name)) continue;
+                if (skipProcessNames != null && skipProcessNames.Contains(name)) continue;
+
+                // Nunca mexe em processos sem sessão de usuário (Session 0 = serviços/drivers de sistema)
+                if (proc.SessionId == 0) continue;
 
                 IntPtr hProc = OpenProcess(ProcessSetQuota | ProcessQueryLimitedInfo, false, proc.Id);
                 if (hProc != IntPtr.Zero)
@@ -105,9 +140,7 @@ public static class SystemHealthService
                     finally { CloseHandle(hProc); }
                 }
             }
-            catch
-            {
-            }
+            catch { }
             finally
             {
                 proc.Dispose();
@@ -116,6 +149,18 @@ public static class SystemHealthService
 
         ulong availAfter = GetAvailablePhysicalMemory();
         return availAfter > availBefore ? (long)(availAfter - availBefore) : 0L;
+    }
+
+    private static uint GetForegroundPid()
+    {
+        try
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero) return 0;
+            GetWindowThreadProcessId(fg, out uint pid);
+            return pid;
+        }
+        catch { return 0; }
     }
 
     private static ulong GetAvailablePhysicalMemory()

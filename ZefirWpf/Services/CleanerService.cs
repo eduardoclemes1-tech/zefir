@@ -55,7 +55,6 @@ public sealed class CleanerService
             Path.Combine(roamingApp, "discord", "Code Cache"),
             Path.Combine(roamingApp, "discord", "GPUCache"),
             Path.Combine(localApp, "Spotify", "Storage"),
-            Path.Combine(localApp, "Spotify", "Data"),
             Path.Combine(roamingApp, "Code", "Cache", "Cache_Data"),
             Path.Combine(roamingApp, "Code", "CachedData"),
             Path.Combine(roamingApp, "Code", "GPUCache"),
@@ -93,9 +92,10 @@ public sealed class CleanerService
             new()
             {
                 Id = "gpu_shaders",
-                Name = "Cache de Shaders & GPU",
-                Description = "DirectX, NVIDIA e AMD — ajuda contra engasgos",
+                Name = "Cache de Shaders & GPU (só com jogos fechados)",
+                Description = "DirectX/NVIDIA/AMD — pulado automaticamente se houver jogo aberto",
                 Glyph = "\uE7FC",
+                RespectRecentAgeGuard = true,
                 TargetDirectories = gpuCaches
             },
             new()
@@ -186,13 +186,22 @@ public sealed class CleanerService
         }
     }
 
-    public CleanResult CleanSelected(List<CleanupCategory> categories, bool protectRecent24h, Action<string>? onProgress = null)
+    public CleanResult CleanSelected(
+        List<CleanupCategory> categories,
+        bool protectRecent24h,
+        Action<string>? onProgress = null,
+        bool gameCurrentlyRunning = false)
     {
         var result = new CleanResult();
         DateTime cutoffUtc = DateTime.UtcNow.AddHours(-24);
 
         foreach (var cat in categories.Where(c => c.IsEnabled))
         {
+            if (cat.Id == "gpu_shaders" && gameCurrentlyRunning)
+            {
+                onProgress?.Invoke("Pulando Shaders GPU (jogo em execução)...");
+                continue;
+            }
             onProgress?.Invoke($"Limpando {cat.Name}...");
             bool touched = false;
 

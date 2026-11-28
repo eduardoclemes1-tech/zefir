@@ -180,8 +180,23 @@ public sealed class GameModeService
         return closed;
     }
 
+    // Anti-cheats de kernel (Vanguard, EAC, BattlEye): nunca alterar prioridade do processo
+    private static readonly HashSet<string> AntiCheatProtectedGames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "VALORANT",
+        "VALORANT-Win64-Shipping",
+        "FortniteClient-Win64-Shipping",
+        "FortniteClient-Win64-Shipping_EAC_EOS",
+        "League of Legends",
+        "r5apex",
+        "RainbowSix",
+        "TslGame"
+    };
+
     private static void TryBoostProcessPriority(string processName)
     {
+        if (AntiCheatProtectedGames.Contains(processName)) return;
+
         foreach (var proc in Process.GetProcessesByName(processName))
         {
             try
@@ -189,7 +204,8 @@ public sealed class GameModeService
                 if (proc.PriorityClass == ProcessPriorityClass.Normal ||
                     proc.PriorityClass == ProcessPriorityClass.BelowNormal)
                 {
-                    proc.PriorityClass = ProcessPriorityClass.High;
+                    // AboveNormal (nunca High) para jamais sufocar o DWM (compositor de tela) ou drivers
+                    proc.PriorityClass = ProcessPriorityClass.AboveNormal;
                 }
             }
             catch { }

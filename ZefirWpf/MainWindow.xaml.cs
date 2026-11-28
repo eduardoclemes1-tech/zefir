@@ -681,10 +681,12 @@ public partial class MainWindow : Window
 
         try
         {
+            bool gameRunning = _gameMode.IsActive || await Task.Run(() => _gameMode.FindRunningWatchedGame() != null);
             var res = await Task.Run(() => _cleaner.CleanSelected(
                 _categories,
                 _settings.Settings.ProtectRecentTemp24h,
-                status => Dispatcher.BeginInvoke(() => CleanSubStatusText.Text = status)));
+                status => Dispatcher.BeginInvoke(() => CleanSubStatusText.Text = status),
+                gameCurrentlyRunning: gameRunning));
 
             _settings.Settings.LastAutoCleanUtc = DateTime.UtcNow;
             if (res.FreedBytes > 0)
