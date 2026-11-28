@@ -74,6 +74,17 @@ public partial class MainWindow : Window
         AdminBadge.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
         ElevateAdminBtn.Visibility = isAdmin ? Visibility.Collapsed : Visibility.Visible;
 
+        _tray = new TrayService(
+            onToggle: () => Dispatcher.Invoke(ToggleFlyout),
+            onToggleGameMode: () => Dispatcher.Invoke(() => _ = ToggleGameModeAsync()),
+            onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
+            onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
+            onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
+            isGameMode: () => _gameMode.IsActive,
+            isAutostart: WindowsThemeService.IsAutostartEnabled,
+            onCheckUpdates: () => Dispatcher.Invoke(() => _ = CheckUpdatesAsync(showUpToDateMsg: true)),
+            onQuit: () => Dispatcher.Invoke(QuitApplication));
+
         _theme = WindowsThemeService.BuildPalette(
             WindowsThemeService.GetWindowsAccentColor(),
             _settings.Settings.TransparentGlass);
@@ -88,17 +99,6 @@ public partial class MainWindow : Window
         OpacitySlider.Value = Math.Clamp(_settings.Settings.Alpha, 0.45, 1.0);
         OpacityPercentText.Text = $"{(int)Math.Round(OpacitySlider.Value * 100)}%";
         OpacitySlider.ValueChanged += OnOpacitySliderChanged;
-
-        _tray = new TrayService(
-            onToggle: () => Dispatcher.Invoke(ToggleFlyout),
-            onToggleGameMode: () => Dispatcher.Invoke(() => _ = ToggleGameModeAsync()),
-            onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
-            onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
-            onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
-            isGameMode: () => _gameMode.IsActive,
-            isAutostart: WindowsThemeService.IsAutostartEnabled,
-            onCheckUpdates: () => Dispatcher.Invoke(() => _ = CheckUpdatesAsync(showUpToDateMsg: true)),
-            onQuit: () => Dispatcher.Invoke(QuitApplication));
 
         _healthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _healthTimer.Tick += (_, _) => UpdateHealthUi();
@@ -301,14 +301,15 @@ public partial class MainWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (_pinnedWindow || _recordingHotkeyId != 0) return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        if (_pinnedWindow || _recordingHotkeyId != 0 || !_isVisible) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
         {
-            if (!_pinnedWindow && _recordingHotkeyId == 0 && !WindowsThemeService.IsOurProcessForeground())
+            await Task.Delay(120);
+            if (!_pinnedWindow && _recordingHotkeyId == 0 && _isVisible && !WindowsThemeService.IsOurProcessForeground())
             {
                 HideFlyout();
             }
-        }));
+        });
     }
 
     // ==================== MONITOR EM SEGUNDO PLANO (0% CPU) ====================
@@ -431,7 +432,7 @@ public partial class MainWindow : Window
     {
         bool active = _gameMode.IsActive;
         GameModeBadge.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        _tray.UpdateIconState(active);
+        _tray?.UpdateIconState(active);
 
         if (active)
         {

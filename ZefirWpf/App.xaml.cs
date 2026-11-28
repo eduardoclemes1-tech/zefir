@@ -2,22 +2,37 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace Zefir;
 
 public partial class App : System.Windows.Application
 {
-    public const string AppVersion = "1.0.0";
+    public const string AppVersion = "1.0.1";
+    private const string MutexName = "Zefir_SingleInstance_Mutex_v1";
+    private const string ShowEventName = "Zefir_ShowWindow_Event_v1";
+
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _showWindowEvent;
+    private CancellationTokenSource? _eventCts;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        _singleInstanceMutex = new Mutex(true, "Zefir_SingleInstance_Mutex_v1", out bool createdNew);
+        _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
         if (!createdNew)
         {
+            // Se o Zefir já está rodando na bandeja, sinaliza para abrir o painel imediatamente
+            try
+            {
+                using var evt = EventWaitHandle.OpenExisting(ShowEventName);
+                evt.Set();
+            }
+            catch
+            {
+            }
             Shutdown();
             return;
         }
@@ -38,11 +53,52 @@ public partial class App : System.Windows.Application
         bool startMinimized = e.Args.Any(a =>
             a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
 
-        var window = new MainWindow(startMinimized);
-        MainWindow = window;
-        if (!startMinimized)
+        try
         {
-            window.ShowFlyout();
+            var window = new MainWindow(startMinimized);
+            MainWindow = window;
+
+            StartShowSignalListener(window);
+
+            if (!startMinimized)
+            {
+                window.ShowFlyout();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError("OnStartup", ex);
+            Shutdown(1);
+        }
+    }
+
+    private void StartShowSignalListener(MainWindow window)
+    {
+        try
+        {
+            _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            _eventCts = new CancellationTokenSource();
+            var token = _eventCts.Token;
+
+            _ = Task.Run(() =>
+            {
+                var handles = new WaitHandle[] { _showWindowEvent, token.WaitHandle };
+                while (!token.IsCancellationRequested)
+                {
+                    int signaled = WaitHandle.WaitAny(handles);
+                    if (signaled == 0)
+                    {
+                        Dispatcher.BeginInvoke(() => window.ShowFlyout());
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+            }, token);
+        }
+        catch
+        {
         }
     }
 
@@ -50,6 +106,9 @@ public partial class App : System.Windows.Application
     {
         try
         {
+            _eventCts?.Cancel();
+            _showWindowEvent?.Dispose();
+            _eventCts?.Dispose();
             _singleInstanceMutex?.ReleaseMutex();
             _singleInstanceMutex?.Dispose();
         }
