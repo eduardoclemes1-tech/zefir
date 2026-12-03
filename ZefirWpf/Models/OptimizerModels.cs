@@ -90,3 +90,41 @@ public sealed class GameModeResult
     public long RamFreedBytes { get; init; }
     public string? BoostedGameName { get; init; }
 }
+
+public sealed class GameProfile
+{
+    public bool CloseBloatApps { get; set; } = true;
+    public bool BoostPriority { get; set; } = false;
+    public bool UseHighResTimer { get; set; } = false;
+}
+
+public sealed class DiagnosticCheckItem
+{
+    public required string Title { get; init; }
+    public required string StatusLabel { get; init; }
+    public required string Detail { get; init; }
+    public required string Severity { get; init; } // "ok", "warn", "info"
+}
+
+public sealed class TopProcessItem
+{
+    public int Pid { get; init; }
+    public required string Name { get; init; }
+    public long MemoryBytes { get; init; }
+    public bool IsProtected { get; init; }
+}
+
+public sealed class LargeFileItem
+{
+    public required string FullPath { get; init; }
+    public required string FileName { get; init; }
+    public required string FolderLabel { get; init; }
+    public long SizeBytes { get; init; }
+}
+
+public sealed class ActivityLogEntry
+{
+    public System.DateTime TimestampUtc { get; set; }
+    public string Category { get; set; } = "";
+    public string Message { get; set; } = "";
+}

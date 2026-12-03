@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Zefir.Models;
@@ -16,6 +17,12 @@ public static class AdvancedTweaksService
 {
     private static readonly Guid SubProcessorGuid = new("54533251-82be-4824-96c1-47b60b740d00");
     private static readonly Guid CoreParkingMinCoresGuid = new("0cc5b647-c1df-4637-891a-dec35c318583");
+    private static readonly Guid SubUsbGuid = new("2a737441-1930-4402-8d77-b2bebba308a3");
+    private static readonly Guid UsbSelectiveSuspendGuid = new("48e6b7a6-50f5-4782-a5d4-53bb8f07e226");
+    private static readonly Guid SubPciExpressGuid = new("501a4d13-42af-4429-9fd1-a8218c268e20");
+    private static readonly Guid PcieAspmGuid = new("ee12f906-d277-404b-b6da-e5fa1a576df5");
+
+    private const string DisplayAdapterClassGuid = "{4d36e968-e325-11ce-bfc1-08002be10318}";
 
     private const int SystemMemoryListInformation = 80;
     private const int MemoryPurgeStandbyList = 4;
@@ -66,7 +73,7 @@ public static class AdvancedTweaksService
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr LocalFree(IntPtr hMem);
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr GetCurrentProcess();
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -98,6 +105,8 @@ public static class AdvancedTweaksService
 
     public static List<AdvancedTweakItem> LoadAdvancedTweaks(SettingsService settings)
     {
+        var (gpuMsiOn, gpuName) = GetPrimaryGpuMsiStatus();
+
         return new List<AdvancedTweakItem>
         {
             new()
@@ -128,6 +137,21 @@ public static class AdvancedTweaksService
             },
             new()
             {
+                Id = "enable_gpu_msi_mode",
+                Title = "Modo MSI na Placa de Vídeo (Interrupções)",
+                ShortDescription = string.IsNullOrEmpty(gpuName)
+                    ? "Ativa Message Signaled Interrupts (MSI) na GPU para menor latência DPC"
+                    : $"GPU detectada: {gpuName} — usa interrupções MSI modernas de baixa latência",
+                ImpactTag = "GPU DPC",
+                RequiresAdmin = true,
+                RequiresReboot = true,
+                WhatItDoes = "Ativa MSISupported = 1 nas propriedades PCI da placa de vídeo principal, substituindo interrupções legadas (IRQ) por Message Signaled Interrupts modernos.",
+                Benefits = "• Reduz latência DPC e evita conflitos de interrupção entre placa de vídeo e áudio/USB.\n• Melhora responsividade em placas que vieram configuradas em modo IRQ legado.",
+                Drawbacks = "• Em placas muito antigas (pré-2013) sem suporte real a MSI, pode causar instabilidade no driver.\n• A maioria das GPUs modernas já vem com MSI ativo de fábrica.\n• Exige reiniciar o PC para entrar em vigor.",
+                IsApplied = gpuMsiOn
+            },
+            new()
+            {
                 Id = "disable_mpo",
                 Title = "Desativar Multiplane Overlay (MPO)",
                 ShortDescription = "Correção técnica para flicker, stutter no Alt+Tab e tela preta em vídeos",
@@ -149,8 +173,34 @@ public static class AdvancedTweaksService
                 RequiresReboot = false,
                 WhatItDoes = "Ajusta o parâmetro nativo CPMINCORES (0cc5b647) do plano de energia atual (AC/tomada) para 100%, impedindo o Windows de estacionar núcleos ociosos.",
                 Benefits = "• Elimina micro-travadinhas no instante em que um núcleo precisa 'acordar' sob pico repentino no jogo.\n• Melhora estabilidade de 1% lows em jogos competitivos e edição de áudio/vídeo.\n• Efeito imediato sem reiniciar.",
-                Drawbacks = "• Aumenta levemente o consumo elétrico e a temperatura da CPU em repouso.\n• Não recomendado se você usa notebook frequentemente fora da tomada (só altera o perfil AC/tomada).",
+                Drawbacks = "• Aumenta levemente o consumo elétrico e a temperatura da CPU em repouso.\n• Não recomendado se você usa notebook frequentemente fora da tomada (altera apenas o perfil AC/tomada).",
                 IsApplied = IsCoreParkingDisabled()
+            },
+            new()
+            {
+                Id = "disable_usb_suspend",
+                Title = "Desativar Suspensão Seletiva de USB",
+                ShortDescription = "Impede o Windows de desligar energia de portas USB de mouse/headset/controle",
+                ImpactTag = "USB / INPUT",
+                RequiresAdmin = false,
+                RequiresReboot = false,
+                WhatItDoes = "Define USB Selective Suspend = 0 no plano de energia atual (AC/tomada) via powrprof.dll, mantendo todas as portas USB sempre energizadas.",
+                Benefits = "• Evita micro-desconexões, estalos em headsets USB e atraso ao mexer mouses gamer (1000Hz–8000Hz) após pausas.\n• Melhora estabilidade de controles, microfones e placas de som USB.",
+                Drawbacks = "• Consumo elétrico levemente maior em dispositivos USB conectados ociosos.\n• Em notebooks, pode reduzir levemente a autonomia se estendido à bateria (aqui atua no perfil AC/tomada).",
+                IsApplied = IsUsbSuspendDisabled()
+            },
+            new()
+            {
+                Id = "disable_pcie_aspm",
+                Title = "Desativar Economia PCIe (ASPM)",
+                ShortDescription = "Desativa gerenciamento de energia do barramento PCI Express (GPU e SSD NVMe)",
+                ImpactTag = "PCIe",
+                RequiresAdmin = false,
+                RequiresReboot = false,
+                WhatItDoes = "Define Link State Power Management (ASPM) = Desligado (0) no plano de energia atual (AC/tomada) via powrprof.dll.",
+                Benefits = "• Evita latência de saída de modo econômico na GPU, placa de rede PCIe e SSD NVMe.\n• Ajuda a eliminar micro-stutters intermitentes em cargas rápidas.",
+                Drawbacks = "• Aumenta levemente o consumo em repouso da placa de vídeo e do SSD.\n• Pode impedir estados mais profundos de economia de energia em notebooks.",
+                IsApplied = IsPcieAspmDisabled()
             },
             new()
             {
@@ -180,6 +230,45 @@ public static class AdvancedTweaksService
             },
             new()
             {
+                Id = "auto_ac_dc_power",
+                Title = "Energia Automática Tomada vs. Bateria (Notebooks)",
+                ShortDescription = "Alterna automaticamente para Alto Desempenho na tomada e Economia na bateria",
+                ImpactTag = "NOTEBOOK",
+                RequiresAdmin = false,
+                RequiresReboot = false,
+                WhatItDoes = "Monitora eventos nativos de energia do Windows: quando você conecta o carregador, ativa Alto Desempenho/Máximo; ao tirar da tomada, alterna para Economia/Equilibrado (sem interferir se o Modo Game estiver ativo).",
+                Benefits = "• Máxima performance automaticamente ao plugar na tomada e maior duração de bateria fora dela.\n• 100% automático e silencioso, sem consumo extra de CPU.",
+                Drawbacks = "• Útil apenas para notebooks com bateria (em desktops não faz alteração).\n• Pode sobrescrever trocas manuais de plano de energia toda vez que você conectar/desconectar o cabo.",
+                IsApplied = settings.Settings.AutoSwitchPowerOnBattery
+            },
+            new()
+            {
+                Id = "disable_wsearch",
+                Title = "Desativar Indexação do Windows Search (WSearch)",
+                ShortDescription = "Interrompe indexação contínua de disco — ideal para HD mecânico ou PCs antigos",
+                ImpactTag = "DISCO / PC ANTIGO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Para e desativa o serviço Windows Search (WSearch). Ao desativar esta opção no Zefir, o serviço volta automaticamente para 'Início Atrasado' e é reiniciado.",
+                Benefits = "• Reduz picos de 100% de uso de disco em HDs mecânicos e economiza CPU/I/O em segundo plano.\n• Melhora responsividade geral em PCs antigos ou com armazenamento limitado.",
+                Drawbacks = "• A busca de arquivos no Explorador do Windows e no Menu Iniciar ficará mais lenta.\n• Recursos que dependem do índice do Windows (como busca no Outlook clássico) podem perder velocidade.",
+                IsApplied = IsServiceDisabled("WSearch")
+            },
+            new()
+            {
+                Id = "disable_sysmain",
+                Title = "Desativar Serviço SysMain / Superfetch",
+                ShortDescription = "Evita pré-carregamento constante de disco em segundo plano (bom para HD 100%)",
+                ImpactTag = "DISCO / RAM",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Para e desativa o serviço SysMain (antigo Superfetch). Ao reverter no Zefir, o serviço volta para início Automático e é iniciado novamente.",
+                Benefits = "• Elimina leituras contínuas em segundo plano que causam 100% de disco em HDs mecânicos.\n• Libera memória usada por pré-carregamentos automáticos de apps que você raramente abre.",
+                Drawbacks = "• Aplicativos usados com frequência podem abrir 1 a 2 segundos mais devagar (especialmente em HD).\n• Em PCs modernos com SSD NVMe e 16 GB+ de RAM, o ganho costuma ser mínimo.",
+                IsApplied = IsServiceDisabled("SysMain")
+            },
+            new()
+            {
                 Id = "purge_standby",
                 Title = "Purgar Memória Standby do Windows",
                 ShortDescription = "Esvazia manualmente o cache de Standby preso na RAM (estilo RAMMap/ISLC)",
@@ -195,7 +284,8 @@ public static class AdvancedTweaksService
         };
     }
 
-    public static (bool Ok, string Message) ApplyAdvancedTweak(string id, bool enable, SettingsService settings, bool isGameModeActive)
+    public static (bool Ok, string Message) ApplyAdvancedTweak(
+        string id, bool enable, SettingsService settings, bool isGameModeActive, GameModeService? gameMode = null)
     {
         try
         {
@@ -225,6 +315,9 @@ public static class AdvancedTweaksService
                         ? "HAGS ativado — reinicie o PC para aplicar"
                         : "HAGS desativado — reinicie o PC para aplicar");
 
+                case "enable_gpu_msi_mode":
+                    return SetPrimaryGpuMsiMode(enable);
+
                 case "disable_mpo":
                     if (!WindowsThemeService.IsRunningAsAdmin())
                         return (false, "Requer Modo Administrador (clique no escudo no topo).");
@@ -239,7 +332,22 @@ public static class AdvancedTweaksService
                         : "MPO restaurado — reinicie o PC para aplicar");
 
                 case "disable_core_parking":
-                    return SetCoreParkingDisabled(enable);
+                    return SetActivePowerSettingAC(
+                        SubProcessorGuid, CoreParkingMinCoresGuid,
+                        enable ? 100u : 0u,
+                        enable ? "Core Parking desativado (100% dos núcleos ativos)" : "Core Parking padrão restaurado");
+
+                case "disable_usb_suspend":
+                    return SetActivePowerSettingAC(
+                        SubUsbGuid, UsbSelectiveSuspendGuid,
+                        enable ? 0u : 1u,
+                        enable ? "Suspensão Seletiva de USB desativada" : "Suspensão Seletiva de USB restaurada");
+
+                case "disable_pcie_aspm":
+                    return SetActivePowerSettingAC(
+                        SubPciExpressGuid, PcieAspmGuid,
+                        enable ? 0u : 1u,
+                        enable ? "Economia PCIe (ASPM) desativada" : "Economia PCIe (ASPM) restaurada");
 
                 case "disable_fast_startup":
                     if (!WindowsThemeService.IsRunningAsAdmin())
@@ -262,6 +370,23 @@ public static class AdvancedTweaksService
                         ? "Timer 0,5 ms ativado para o Modo Game"
                         : "Timer de alta precisão desativado");
 
+                case "auto_ac_dc_power":
+                    settings.Settings.AutoSwitchPowerOnBattery = enable;
+                    settings.SaveSettings();
+                    if (enable && gameMode != null && !isGameModeActive)
+                    {
+                        gameMode.ApplyAutoBatteryPowerPlan();
+                    }
+                    return (true, enable
+                        ? "Energia automática Tomada/Bateria ativada"
+                        : "Energia automática Tomada/Bateria desativada");
+
+                case "disable_wsearch":
+                    return SetWindowsServiceState("WSearch", disable: enable, restoreStartMode: "delayed-auto", displayName: "Windows Search");
+
+                case "disable_sysmain":
+                    return SetWindowsServiceState("SysMain", disable: enable, restoreStartMode: "auto", displayName: "SysMain");
+
                 case "purge_standby":
                     return PurgeStandbyMemory();
 
@@ -278,6 +403,136 @@ public static class AdvancedTweaksService
             App.LogError($"AdvancedTweaksService.ApplyAdvancedTweak({id})", ex);
             return (false, "Não foi possível aplicar a opção avançada.");
         }
+    }
+
+    public static (bool IsEnabled, string GpuName) GetPrimaryGpuMsiStatus()
+    {
+        var info = FindPrimaryGpuRegistryPath();
+        if (info == null) return (false, "");
+
+        string msiPath = $@"{info.Value.SubKeyPath}\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties";
+        int val = GetDword(Registry.LocalMachine, msiPath, "MSISupported", 0);
+        return (val == 1, info.Value.FriendlyName);
+    }
+
+    private static (bool Ok, string Message) SetPrimaryGpuMsiMode(bool enable)
+    {
+        if (!WindowsThemeService.IsRunningAsAdmin())
+            return (false, "Requer Modo Administrador (clique no escudo no topo).");
+
+        var info = FindPrimaryGpuRegistryPath();
+        if (info == null)
+            return (false, "Placa de vídeo PCI não encontrada no registro.");
+
+        try
+        {
+            string msiPath = $@"{info.Value.SubKeyPath}\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties";
+            SetDword(Registry.LocalMachine, msiPath, "MSISupported", enable ? 1 : 0);
+            return (true, enable
+                ? $"Modo MSI ativado em {info.Value.FriendlyName} — reinicie o PC"
+                : $"Modo MSI desativado em {info.Value.FriendlyName} — reinicie o PC");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return (false, "Requer Modo Administrador para alterar propriedades da GPU.");
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AdvancedTweaksService.SetPrimaryGpuMsiMode", ex);
+            return (false, "Não foi possível alterar o Modo MSI da GPU.");
+        }
+    }
+
+    private static (string SubKeyPath, string FriendlyName)? FindPrimaryGpuRegistryPath()
+    {
+        try
+        {
+            using var pciRoot = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI", false);
+            if (pciRoot == null) return null;
+
+            (string SubKeyPath, string FriendlyName)? fallback = null;
+
+            foreach (string deviceId in pciRoot.GetSubKeyNames())
+            {
+                using var devKey = pciRoot.OpenSubKey(deviceId, false);
+                if (devKey == null) continue;
+
+                foreach (string instanceId in devKey.GetSubKeyNames())
+                {
+                    using var instKey = devKey.OpenSubKey(instanceId, false);
+                    if (instKey == null) continue;
+
+                    string? classGuid = instKey.GetValue("ClassGUID")?.ToString();
+                    if (!DisplayAdapterClassGuid.Equals(classGuid, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string name = instKey.GetValue("DeviceDesc")?.ToString() ?? "Placa de Vídeo";
+                    int semi = name.LastIndexOf(';');
+                    if (semi >= 0 && semi + 1 < name.Length) name = name[(semi + 1)..].Trim();
+
+                    string subPath = $@"SYSTEM\CurrentControlSet\Enum\PCI\{deviceId}\{instanceId}";
+                    bool isDedicated = name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
+                                       name.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ||
+                                       name.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
+                                       name.Contains("RTX", StringComparison.OrdinalIgnoreCase) ||
+                                       name.Contains("GTX", StringComparison.OrdinalIgnoreCase) ||
+                                       name.Contains("Arc", StringComparison.OrdinalIgnoreCase);
+
+                    if (isDedicated)
+                        return (subPath, name);
+
+                    fallback ??= (subPath, name);
+                }
+            }
+
+            return fallback;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static (bool Ok, string Message) SetWindowsServiceState(
+        string serviceName, bool disable, string restoreStartMode, string displayName)
+    {
+        if (!WindowsThemeService.IsRunningAsAdmin())
+            return (false, "Requer Modo Administrador (clique no escudo no topo).");
+
+        try
+        {
+            if (disable)
+            {
+                RunSc($"config \"{serviceName}\" start= disabled");
+                RunSc($"stop \"{serviceName}\"");
+                return (true, $"{displayName} pausado e desativado");
+            }
+            else
+            {
+                RunSc($"config \"{serviceName}\" start= {restoreStartMode}");
+                RunSc($"start \"{serviceName}\"");
+                return (true, $"{displayName} restaurado e iniciado");
+            }
+        }
+        catch (Exception ex)
+        {
+            App.LogError($"AdvancedTweaksService.SetWindowsServiceState({serviceName})", ex);
+            return (false, $"Não foi possível alterar o serviço {displayName}.");
+        }
+    }
+
+    private static bool IsServiceDisabled(string serviceName)
+        => GetDword(Registry.LocalMachine, $@"SYSTEM\CurrentControlSet\Services\{serviceName}", "Start", 2) == 4;
+
+    private static void RunSc(string args)
+    {
+        var psi = new ProcessStartInfo("sc.exe", args)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var p = Process.Start(psi);
+        p?.WaitForExit(4000);
     }
 
     public static void EnableHighPrecisionTimer()
@@ -371,7 +626,8 @@ public static class AdvancedTweaksService
         }
     }
 
-    private static (bool Ok, string Message) SetCoreParkingDisabled(bool disableParking)
+    private static (bool Ok, string Message) SetActivePowerSettingAC(
+        Guid subGroupGuid, Guid settingGuid, uint targetValue, string successMessage)
     {
         IntPtr ptr = IntPtr.Zero;
         try
@@ -380,24 +636,20 @@ public static class AdvancedTweaksService
                 return (false, "Não foi possível ler o plano de energia atual.");
 
             Guid activeScheme = Marshal.PtrToStructure<Guid>(ptr);
-            Guid subProc = SubProcessorGuid;
-            Guid cpMin = CoreParkingMinCoresGuid;
+            Guid sub = subGroupGuid;
+            Guid set = settingGuid;
 
-            // 100 = 100% dos núcleos ativos (desativa Core Parking); 0 = permite Core Parking padrão
-            uint targetValue = disableParking ? 100u : 0u;
-            uint writeRes = PowerWriteACValueIndex(IntPtr.Zero, ref activeScheme, ref subProc, ref cpMin, targetValue);
+            uint writeRes = PowerWriteACValueIndex(IntPtr.Zero, ref activeScheme, ref sub, ref set, targetValue);
             if (writeRes != 0)
-                return (false, "Sem permissão para alterar Core Parking (tente em Modo Admin).");
+                return (false, "Sem permissão para alterar este ajuste de energia (tente em Modo Admin).");
 
             PowerSetActiveScheme(IntPtr.Zero, ref activeScheme);
-            return (true, disableParking
-                ? "Core Parking desativado (100% dos núcleos ativos)"
-                : "Core Parking padrão restaurado");
+            return (true, successMessage);
         }
         catch (Exception ex)
         {
-            App.LogError("AdvancedTweaksService.SetCoreParkingDisabled", ex);
-            return (false, "Erro ao ajustar Core Parking.");
+            App.LogError("AdvancedTweaksService.SetActivePowerSettingAC", ex);
+            return (false, "Erro ao ajustar parâmetro de energia.");
         }
         finally
         {
@@ -405,33 +657,39 @@ public static class AdvancedTweaksService
         }
     }
 
-    private static bool IsCoreParkingDisabled()
+    private static uint? ReadActivePowerSettingAC(Guid subGroupGuid, Guid settingGuid)
     {
         IntPtr ptr = IntPtr.Zero;
         try
         {
             if (PowerGetActiveScheme(IntPtr.Zero, out ptr) != 0 || ptr == IntPtr.Zero)
-                return false;
+                return null;
 
             Guid activeScheme = Marshal.PtrToStructure<Guid>(ptr);
-            Guid subProc = SubProcessorGuid;
-            Guid cpMin = CoreParkingMinCoresGuid;
-            if (PowerReadACValueIndex(IntPtr.Zero, ref activeScheme, ref subProc, ref cpMin, out uint val) == 0)
-            {
-                return val >= 100;
-            }
+            Guid sub = subGroupGuid;
+            Guid set = settingGuid;
+            if (PowerReadACValueIndex(IntPtr.Zero, ref activeScheme, ref sub, ref set, out uint val) == 0)
+                return val;
         }
         catch { }
         finally
         {
             if (ptr != IntPtr.Zero) LocalFree(ptr);
         }
-        return false;
+        return null;
     }
+
+    private static bool IsCoreParkingDisabled()
+        => (ReadActivePowerSettingAC(SubProcessorGuid, CoreParkingMinCoresGuid) ?? 0) >= 100;
+
+    private static bool IsUsbSuspendDisabled()
+        => ReadActivePowerSettingAC(SubUsbGuid, UsbSelectiveSuspendGuid) == 0;
+
+    private static bool IsPcieAspmDisabled()
+        => ReadActivePowerSettingAC(SubPciExpressGuid, PcieAspmGuid) == 0;
 
     private static bool IsHvciDisabled()
     {
-        // Se a chave não existe, HVCI normalmente está desligado ou gerenciado pelo padrão; só marca ativo quando explicitamente 0
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(

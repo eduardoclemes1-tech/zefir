@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using Zefir.Models;
 
 namespace Zefir.Services;
 
@@ -29,6 +30,7 @@ public class UserSettings
     public bool GameModeCloseBloatApps { get; set; } = true;
     public bool GameModeBoostPriority { get; set; } = false;
     public bool AdvancedHighPrecisionTimer { get; set; } = false;
+    public bool AutoSwitchPowerOnBattery { get; set; } = false;
     public string SavedPreviousPowerPlanGuid { get; set; } = "";
     public string UltimatePerformancePlanGuid { get; set; } = "";
 
@@ -39,6 +41,7 @@ public class UserSettings
 
     public HashSet<string> WatchedGameProcesses { get; set; } = CreateDefaultGames();
     public HashSet<string> BackgroundBloatProcesses { get; set; } = CreateDefaultBloat();
+    public Dictionary<string, GameProfile> GameProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static HashSet<string> CreateDefaultGames() => new(StringComparer.OrdinalIgnoreCase)
     {
@@ -106,6 +109,9 @@ public class SettingsService
                     loaded.DisabledCategories ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     loaded.WatchedGameProcesses ??= UserSettings.CreateDefaultGames();
                     loaded.BackgroundBloatProcesses ??= UserSettings.CreateDefaultBloat();
+                    loaded.GameProfiles = loaded.GameProfiles != null
+                        ? new Dictionary<string, GameProfile>(loaded.GameProfiles, StringComparer.OrdinalIgnoreCase)
+                        : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
                     loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
 
                     bool migrated = false;
@@ -164,6 +170,50 @@ public class SettingsService
         }
         catch
         {
+        }
+    }
+
+    public (bool Ok, string Message) ExportToFile(string destinationPath)
+    {
+        try
+        {
+            File.WriteAllText(destinationPath, JsonSerializer.Serialize(Settings, JsonOpts));
+            return (true, "Configurações exportadas com sucesso!");
+        }
+        catch (Exception ex)
+        {
+            App.LogError("SettingsService.ExportToFile", ex);
+            return (false, "Não foi possível exportar as configurações.");
+        }
+    }
+
+    public (bool Ok, string Message) ImportFromFile(string sourcePath)
+    {
+        try
+        {
+            string json = File.ReadAllText(sourcePath);
+            var loaded = JsonSerializer.Deserialize<UserSettings>(json, JsonOpts);
+            if (loaded == null) return (false, "Arquivo de configuração inválido.");
+
+            loaded.DisabledCategories ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            loaded.DisabledCategories.Remove("gpu_shaders");
+            loaded.DisabledCategories.Remove("win_update_prefetch");
+            loaded.WatchedGameProcesses ??= UserSettings.CreateDefaultGames();
+            loaded.BackgroundBloatProcesses ??= UserSettings.CreateDefaultBloat();
+            loaded.GameProfiles = loaded.GameProfiles != null
+                ? new Dictionary<string, GameProfile>(loaded.GameProfiles, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
+            loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
+            loaded.SettingsSchemaVersion = 3;
+
+            Settings = loaded;
+            SaveSettings();
+            return (true, "Configurações importadas e aplicadas!");
+        }
+        catch (Exception ex)
+        {
+            App.LogError("SettingsService.ImportFromFile", ex);
+            return (false, "Arquivo JSON inválido ou corrompido.");
         }
     }
 }

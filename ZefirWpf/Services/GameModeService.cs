@@ -16,10 +16,12 @@ public sealed class GameModeService
     public const string HighPerformanceGuid = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
     public const string UltimatePerformanceGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
     public const string BalancedGuid = "381b4222-f694-41f0-9685-ff5bb260df2e";
+    public const string PowerSaverGuid = "a1841308-3541-4fab-bc81-f71556f20b4a";
 
     private static readonly Guid HighPerfGuidStruct = new(HighPerformanceGuid);
     private static readonly Guid UltimatePerfGuidStruct = new(UltimatePerformanceGuid);
     private static readonly Guid BalancedGuidStruct = new(BalancedGuid);
+    private static readonly Guid PowerSaverGuidStruct = new(PowerSaverGuid);
 
     [DllImport("powrprof.dll")]
     private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
@@ -196,19 +198,32 @@ public sealed class GameModeService
             planLabel = GetActivePowerPlanName();
         }
 
+        string? boostedGame = detectedGame ?? FindRunningWatchedGame();
+
+        // Respeita perfil individual por jogo se o usuário configurou um; caso contrário usa as opções globais
+        GameProfile? profile = null;
+        if (!string.IsNullOrEmpty(boostedGame) &&
+            _settings.Settings.GameProfiles.TryGetValue(boostedGame, out var customProfile))
+        {
+            profile = customProfile;
+        }
+
+        bool shouldCloseBloat = profile?.CloseBloatApps ?? _settings.Settings.GameModeCloseBloatApps;
+        bool shouldBoostPriority = profile?.BoostPriority ?? _settings.Settings.GameModeBoostPriority;
+        bool shouldUseHighResTimer = profile?.UseHighResTimer ?? _settings.Settings.AdvancedHighPrecisionTimer;
+
         int closedCount = 0;
-        if (_settings.Settings.GameModeCloseBloatApps)
+        if (shouldCloseBloat)
         {
             closedCount = CloseSafeBackgroundBloat();
         }
 
-        string? boostedGame = detectedGame ?? FindRunningWatchedGame();
-        if (_settings.Settings.GameModeBoostPriority && !string.IsNullOrEmpty(boostedGame))
+        if (shouldBoostPriority && !string.IsNullOrEmpty(boostedGame))
         {
             TryBoostProcessPriority(boostedGame);
         }
 
-        if (_settings.Settings.AdvancedHighPrecisionTimer)
+        if (shouldUseHighResTimer)
         {
             AdvancedTweaksService.EnableHighPrecisionTimer();
         }
@@ -259,6 +274,30 @@ public sealed class GameModeService
             Activated = false,
             PowerPlanLabel = restoredName
         };
+    }
+
+    /// <summary>
+    /// Alterna automaticamente o plano de energia em notebooks (Tomada -> Alto Desempenho; Bateria -> Economia/Equilibrado)
+    /// somente se o usuário ativou esta opção avançada e o Modo Game não estiver ativo.
+    /// </summary>
+    public string? ApplyAutoBatteryPowerPlan()
+    {
+        if (!_settings.Settings.AutoSwitchPowerOnBattery || IsActive || !SystemDiagnosticsService.HasBattery())
+            return null;
+
+        bool onBattery = SystemDiagnosticsService.IsRunningOnBattery();
+        if (onBattery)
+        {
+            if (!SetPowerPlan(PowerSaverGuidStruct))
+                SetPowerPlan(BalancedGuidStruct);
+            return $"Bateria: {GetActivePowerPlanName()}";
+        }
+        else
+        {
+            if (!TryActivateUltimatePerformance())
+                SetPowerPlan(HighPerfGuidStruct);
+            return $"Tomada: {GetActivePowerPlanName()}";
+        }
     }
 
     /// <summary>

@@ -276,7 +276,7 @@
                                 </Border>
 
                                 <!-- Opções rápidas do Modo Game -->
-                                <Border Background="#661C1A28" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="3" Padding="12,10">
+                                <Border Background="#661C1A28" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="3" Padding="12,10" Margin="0,0,0,10">
                                     <StackPanel>
                                         <TextBlock Text="Automação do Modo Game"
                                                    Foreground="#D8D4EC"
@@ -288,6 +288,68 @@
                                         <CheckBox x:Name="DetectFullscreenGamesCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Detectar qualquer jogo em Tela Cheia (Direct3D)" Margin="0,0,0,8" Click="DetectFullscreenGamesCheck_Click"/>
                                         <CheckBox x:Name="CloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps pesados de fundo ao ativar" Margin="0,0,0,8" Click="CloseBloatCheck_Click"/>
                                         <CheckBox x:Name="BoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU do jogo ativo" Click="BoostPriorityCheck_Click"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Check-up Gamer do PC (Somente Leitura) -->
+                                <Border Background="#661C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="11,9" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Check-up Gamer do PC"
+                                                       Foreground="#F4F4F8"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <Button x:Name="RunCheckupBtn"
+                                                    Grid.Column="1"
+                                                    Content="Analisar"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="10"
+                                                    Padding="8,2"
+                                                    Click="RunCheckupBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock Text="Diagnóstico somente-leitura (Monitor Hz, RAM XMP, SSD, GPU MSI, HAGS e HVCI). Não altera nada automaticamente."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.8"
+                                                   TextWrapping="Wrap"/>
+                                        <StackPanel x:Name="CheckupResultsPanel" Visibility="Collapsed" Margin="0,7,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Top 5 Consumo de RAM (Sob Demanda) -->
+                                <Border Background="#661C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="11,9">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Top 5 Consumo de RAM"
+                                                       Foreground="#F4F4F8"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <Button x:Name="RefreshTopProcsBtn"
+                                                    Grid.Column="1"
+                                                    Content="Listar"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="10"
+                                                    Padding="8,2"
+                                                    Click="RefreshTopProcsBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock Text="Mostra os apps que mais consomem RAM agora. Processos do Windows, drivers e jogos ficam sempre protegidos."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.8"
+                                                   TextWrapping="Wrap"/>
+                                        <StackPanel x:Name="TopProcessesPanel" Visibility="Collapsed" Margin="0,7,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -340,12 +402,45 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Lista de Categorias -->
+                            <!-- Lista de Categorias + Arquivos Grandes -->
                             <ScrollViewer Grid.Row="1"
                                           VerticalScrollBarVisibility="Hidden"
                                           HorizontalScrollBarVisibility="Disabled"
                                           Padding="10,6">
-                                <StackPanel x:Name="CategoriesPanel"/>
+                                <StackPanel>
+                                    <StackPanel x:Name="CategoriesPanel"/>
+
+                                    <!-- Analisador de Arquivos Grandes (> 250 MB) -->
+                                    <Border Background="#661C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,6,0,4">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Arquivos Grandes (&gt; 250 MB)"
+                                                           Foreground="#F4F4F8"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center"/>
+                                                <Button x:Name="ScanLargeFilesBtn"
+                                                        Grid.Column="1"
+                                                        Content="Buscar"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        FontSize="10"
+                                                        Padding="8,2"
+                                                        Click="ScanLargeFilesBtn_Click"/>
+                                            </Grid>
+                                            <TextBlock Text="Lista arquivos pesados em Downloads, Vídeos, Documentos e Área de Trabalho. Nada é apagado sem sua escolha — exclusões vão para a Lixeira."
+                                                       Foreground="#9E9AB6"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9.8"
+                                                       TextWrapping="Wrap"/>
+                                            <StackPanel x:Name="LargeFilesPanel" Visibility="Collapsed" Margin="0,7,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </ScrollViewer>
 
                             <!-- Barra de Limpeza Automática -->
@@ -467,8 +562,42 @@
                                         Background="#26FFFFFF"
                                         Foreground="#D4D0E6"
                                         Height="28"
-                                        Margin="0,0,0,10"
+                                        Margin="0,0,0,8"
                                         Click="RestoreDefaultsBtn_Click"/>
+
+                                <!-- Ponto de Restauração do Windows -->
+                                <Border Background="#661C1A28" BorderBrush="#3310B981" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#34D399" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Ponto de Restauração do Windows"
+                                                           Foreground="#D1FAE5"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="11.2"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Button x:Name="CreateRestorePointBtn"
+                                                    Grid.Column="1"
+                                                    Content="Criar Backup"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="10"
+                                                    Padding="8,2"
+                                                    Click="CreateRestorePointBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="RestorePointStatusText"
+                                                   Text="Recomendado antes de alterar opções avançadas. Salva o estado atual do Registro/Sistema (requer Admin)."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.8"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- Modo Avançado (Usuários Experientes) -->
                                 <Border Background="#7C1E1722" BorderBrush="#66F59E0B" BorderThickness="1" CornerRadius="3" Padding="10,9" Margin="0,0,0,6">
@@ -629,8 +758,8 @@
                                 </Button>
                             </Grid>
 
-                            <!-- Lista customizável de Jogos Monitorados -->
-                            <TextBlock Text="Jogos monitorados (processo sem .exe)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
+                            <!-- Lista customizável de Jogos Monitorados + Perfil por Jogo -->
+                            <TextBlock Text="Jogos monitorados (clique em um jogo para personalizar perfil)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -655,7 +784,42 @@
                                         Margin="6,0,0,0"
                                         Click="AddWatchedGameBtn_Click"/>
                             </Grid>
-                            <WrapPanel x:Name="WatchedGamesPanel" Margin="0,0,0,12"/>
+                            <WrapPanel x:Name="WatchedGamesPanel" Margin="0,0,0,8"/>
+
+                            <!-- Editor de Perfil Individual do Jogo -->
+                            <Border x:Name="GameProfileEditorCard"
+                                    Visibility="Collapsed"
+                                    Background="#551E1A30"
+                                    BorderBrush="#448B5CF6"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="10,8"
+                                    Margin="0,0,0,12">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="GameProfileTitleText"
+                                                   Text="Perfil do jogo"
+                                                   Foreground="#F4F4F8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                        <Button Content="Usar padrão global"
+                                                Grid.Column="1"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                FontSize="9.5"
+                                                Padding="6,2"
+                                                Click="ResetGameProfileBtn_Click"/>
+                                    </Grid>
+                                    <CheckBox x:Name="ProfileCloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps de fundo neste jogo" Margin="0,0,0,6" Click="GameProfileOption_Click"/>
+                                    <CheckBox x:Name="ProfileBoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU (ignora anti-cheat)" Margin="0,0,0,6" Click="GameProfileOption_Click"/>
+                                    <CheckBox x:Name="ProfileHighResTimerCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Usar Timer 0,5 ms apenas neste jogo" Click="GameProfileOption_Click"/>
+                                </StackPanel>
+                            </Border>
 
                             <!-- Lista customizável de Apps fechados no Modo Game -->
                             <TextBlock Text="Apps fechados no Modo Game (processo sem .exe)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
@@ -683,7 +847,27 @@
                                         Margin="6,0,0,0"
                                         Click="AddBloatAppBtn_Click"/>
                             </Grid>
-                            <WrapPanel x:Name="BloatAppsPanel" Margin="0,0,0,8"/>
+                            <WrapPanel x:Name="BloatAppsPanel" Margin="0,0,0,14"/>
+
+                            <!-- Backup / Exportar e Importar Configurações -->
+                            <TextBlock Text="Backup das Configurações (jogos, perfis e atalhos)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
+                            <UniformGrid Columns="2" Margin="0,0,0,14">
+                                <Button Content="Exportar (.json)" Style="{StaticResource PillButtonStyle}" Height="28" Margin="0,0,4,0" Click="ExportSettingsBtn_Click"/>
+                                <Button Content="Importar (.json)" Style="{StaticResource PillButtonStyle}" Height="28" Margin="4,0,0,0" Click="ImportSettingsBtn_Click"/>
+                            </UniformGrid>
+
+                            <!-- Histórico Visual de Ações do Zefir -->
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Histórico de ações do Zefir" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Limpar" Style="{StaticResource PillButtonStyle}" FontSize="9.5" Padding="6,2" Click="ClearHistoryBtn_Click"/>
+                            </Grid>
+                            <Border Background="#44181624" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6" Margin="0,0,0,8">
+                                <StackPanel x:Name="HistoryListPanel"/>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
