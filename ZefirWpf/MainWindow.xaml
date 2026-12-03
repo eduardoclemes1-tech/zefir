@@ -155,6 +155,40 @@
                                       HorizontalScrollBarVisibility="Disabled"
                                       Padding="12,10">
                             <StackPanel>
+                                <!-- Alerta automático do Guardião de Setup (quando Windows Update altera algo) -->
+                                <Border x:Name="SetupDriftBanner"
+                                        Visibility="Collapsed"
+                                        Background="#44F59E0B"
+                                        BorderBrush="#CCF59E0B"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="10,7"
+                                        Margin="0,0,0,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="SetupDriftBannerText"
+                                                   Text="O Windows alterou configurações do seu Setup Ideal."
+                                                   Foreground="#FEF3C7"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.2"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"/>
+                                        <Button Grid.Column="1"
+                                                Content="Restaurar"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Background="#D97706"
+                                                Foreground="#FFFFFF"
+                                                FontSize="9.8"
+                                                Padding="8,3"
+                                                Click="RestoreSetupDriftBtn_Click"/>
+                                    </Grid>
+                                </Border>
+
                                 <!-- Card Principal Modo Game -->
                                 <Border x:Name="GameModeCard"
                                         Background="#7C1C1A28"
@@ -207,6 +241,48 @@
                                                 FontSize="12.5"
                                                 FontWeight="SemiBold"
                                                 Click="ToggleGameModeBtn_Click"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Orquestrador de 4 Cenários do PC -->
+                                <UniformGrid Columns="4" Margin="0,0,0,10">
+                                    <Button x:Name="ScenarioCompetitiveBtn" Tag="competitive" Content="🎮 Comp." ToolTip="Competitivo: Desempenho Máximo + EcoQoS/E-Cores + Timer + Mixers" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="3,4" Margin="0,0,4,0" Click="ScenarioBtn_Click"/>
+                                    <Button x:Name="ScenarioStreamerBtn" Tag="streamer" Content="🎙️ Stream" ToolTip="Streamer: Desempenho Máximo + OBS/Discord blindados" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="3,4" Margin="0,0,4,0" Click="ScenarioBtn_Click"/>
+                                    <Button x:Name="ScenarioFocusBtn" Tag="focus" Content="💼 Foco" ToolTip="Foco/Trabalho: Equilibrado + launchers em EcoQoS + mídia suave" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="3,4" Margin="0,0,4,0" Click="ScenarioBtn_Click"/>
+                                    <Button x:Name="ScenarioSilentBtn" Tag="silent" Content="🌙 Silêncio" ToolTip="Silencioso: Economia + ventoinha silenciosa + EcoQoS geral" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="3,4" Click="ScenarioBtn_Click"/>
+                                </UniformGrid>
+
+                                <!-- Relatório Forense Pós-Partida (Caixa-Preta — aparece ao fechar o jogo) -->
+                                <Border x:Name="PostMatchReportCard"
+                                        Visibility="Collapsed"
+                                        Background="#7C1B182E"
+                                        BorderBrush="#778B5CF6"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="10,8"
+                                        Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="PostMatchTitleText"
+                                                       Text="Relatório Pós-Partida"
+                                                       Foreground="#DDD6FE"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"/>
+                                            <Button Grid.Column="1" Content="Fechar" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="6,1" Click="DismissPostMatchBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="PostMatchSummaryText"
+                                                   Text=""
+                                                   Foreground="#C4C0D8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.8"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,4"/>
+                                        <StackPanel x:Name="PostMatchEventsPanel"/>
                                     </StackPanel>
                                 </Border>
 
@@ -288,8 +364,38 @@
                                         <CheckBox x:Name="DetectFullscreenGamesCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Detectar qualquer jogo em Tela Cheia (Direct3D)" Margin="0,0,0,8" Click="DetectFullscreenGamesCheck_Click"/>
                                         <CheckBox x:Name="CloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps pesados de fundo ao ativar" Margin="0,0,0,8" Click="CloseBloatCheck_Click"/>
                                         <CheckBox x:Name="EcoQosBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Modo Eficiência (EcoQoS / E-Cores) sem fechar apps" Margin="0,0,0,8" Click="EcoQosBloatCheck_Click"/>
+                                        <CheckBox x:Name="IsolateECoresCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Isolar apps de fundo nos E-Cores / CCD secundário" Margin="0,0,0,8" Click="IsolateECoresCheck_Click"/>
                                         <CheckBox x:Name="KeepDisplayAwakeCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Impedir tela de apagar jogando no controle" Margin="0,0,0,8" Click="KeepDisplayAwakeCheck_Click"/>
+                                        <CheckBox x:Name="ForensicBlackBoxCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Caixa-Preta Forense pós-partida (0% DLL / anti-ban)" Margin="0,0,0,8" Click="ForensicBlackBoxCheck_Click"/>
                                         <CheckBox x:Name="BoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU do jogo ativo" Click="BoostPriorityCheck_Click"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Guardião de Setup (Anti-Reset de Atualizações do Windows) -->
+                                <Border Background="#661C1A28" BorderBrush="#3310B981" BorderThickness="1" CornerRadius="3" Padding="11,9" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Guardião de Setup (Anti-Reset)"
+                                                       Foreground="#D1FAE5"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <Button x:Name="SaveSetupSnapshotBtn" Grid.Column="1" Content="Salvar Ideal" Style="{StaticResource PillButtonStyle}" FontSize="9.5" Padding="7,2" Margin="0,0,4,0" Click="SaveSetupSnapshotBtn_Click"/>
+                                            <Button x:Name="CheckSetupDriftBtn" Grid.Column="2" Content="Verificar" Style="{StaticResource PillButtonStyle}" FontSize="9.5" Padding="7,2" Click="CheckSetupDriftBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="SetupGuardianStatusText"
+                                                   Text="Salve um snapshot das suas configs ideais (Hz, Game DVR, GPOs) para detectar se o Windows Update resetar algo."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.6"
+                                                   TextWrapping="Wrap"/>
+                                        <StackPanel x:Name="SetupDriftListPanel" Visibility="Collapsed" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
 
@@ -544,18 +650,81 @@
                                             <Button Content="Google 8.8.8.8" Style="{StaticResource PillButtonStyle}" Margin="0,0,4,0" Click="DnsGoogleBtn_Click"/>
                                             <Button Content="DNS Automático" Style="{StaticResource PillButtonStyle}" Margin="4,0,0,0" Click="DnsAutoBtn_Click"/>
                                         </UniformGrid>
-                                        <Button x:Name="TestPingBtn"
-                                                Content="Testar Latência (Ping)"
-                                                Style="{StaticResource PillButtonStyle}"
-                                                Height="26"
-                                                Click="TestPingBtn_Click"/>
+                                        <UniformGrid Columns="2" Margin="0,0,0,4">
+                                            <Button x:Name="TestPingBtn"
+                                                    Content="Ping Rápido"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Height="26"
+                                                    Margin="0,0,4,0"
+                                                    Click="TestPingBtn_Click"/>
+                                            <Button x:Name="RunNetworkXRayBtn"
+                                                    Content="Raio-X (Jitter + Cabo)"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Height="26"
+                                                    Margin="4,0,0,0"
+                                                    Click="RunNetworkXRayBtn_Click"/>
+                                        </UniformGrid>
                                         <TextBlock x:Name="PingResultText"
                                                    Visibility="Collapsed"
                                                    Foreground="#C8C4DC"
                                                    FontFamily="Segoe UI"
-                                                   FontSize="10.5"
+                                                   FontSize="10"
                                                    TextWrapping="Wrap"
-                                                   Margin="0,6,0,0"/>
+                                                   Margin="0,5,0,0"/>
+                                        <Border x:Name="NetworkSparklineHost"
+                                                Visibility="Collapsed"
+                                                Background="#440E0C18"
+                                                BorderBrush="#22FFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="3"
+                                                Padding="6,4"
+                                                Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <TextBlock x:Name="NetworkXRayLinkText" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock x:Name="NetworkXRayDetailText" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                                <Canvas x:Name="NetworkSparklineCanvas" Height="34" ClipToBounds="True">
+                                                    <Polyline x:Name="NetworkSparkline" Stroke="#34D399" StrokeThickness="1.6"/>
+                                                </Canvas>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Termômetro de Fluidez (Jitter) & Zefir Score (Antes vs Depois) -->
+                                <Border Background="#7C1C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="11,9" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Termômetro de Fluidez &amp; Zefir Score"
+                                                   Foreground="#F4F4F8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="11.8"
+                                                   FontWeight="SemiBold"
+                                                   Margin="0,0,0,2"/>
+                                        <TextBlock Text="Meça o jitter real do agendador do Windows (LatencyMon-Lite) e compare seu Zefir Score antes e depois de otimizar."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.8"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,7"/>
+                                        <UniformGrid Columns="2">
+                                            <Button x:Name="RunJitterBtn" Content="Medir Fluidez (Jitter)" Style="{StaticResource PillButtonStyle}" Height="26" Margin="0,0,4,0" Click="RunJitterBtn_Click"/>
+                                            <Button x:Name="RunZefirScoreBtn" Content="Rodar Zefir Score" Style="{StaticResource PillButtonStyle}" Height="26" Margin="4,0,0,0" Click="RunZefirScoreBtn_Click"/>
+                                        </UniformGrid>
+                                        <Border x:Name="BenchmarkResultHost"
+                                                Visibility="Collapsed"
+                                                Background="#440E0C18"
+                                                BorderBrush="#22FFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="3"
+                                                Padding="8,6"
+                                                Margin="0,7,0,0">
+                                            <StackPanel>
+                                                <TextBlock x:Name="BenchmarkHeadlineText" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock x:Name="BenchmarkDetailText" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.8" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                                <Canvas x:Name="JitterSparklineCanvas" Height="34" Visibility="Collapsed" ClipToBounds="True">
+                                                    <Polyline x:Name="JitterSparkline" Stroke="#A78BFA" StrokeThickness="1.6"/>
+                                                </Canvas>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                 </Border>
 

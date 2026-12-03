@@ -514,6 +514,8 @@ public static class SystemDiagnosticsService
         }
     }
 
+    public static int GetCurrentMonitorHz() => GetMonitorRefreshRates().CurrentHz;
+
     private static (int CurrentHz, int MaxHz) GetMonitorRefreshRates()
     {
         try

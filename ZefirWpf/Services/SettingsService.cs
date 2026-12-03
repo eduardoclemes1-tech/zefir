@@ -29,8 +29,11 @@ public class UserSettings
     public bool DetectFullscreenGamesAutomatically { get; set; } = true;
     public bool GameModeCloseBloatApps { get; set; } = true;
     public bool GameModeEcoQosBloat { get; set; } = false;
+    public bool GameModeIsolateECores { get; set; } = false;
     public bool GameModeKeepDisplayAwake { get; set; } = true;
+    public bool EnableForensicBlackBox { get; set; } = true;
     public bool GameModeBoostPriority { get; set; } = false;
+    public SetupSnapshot? SavedSetupSnapshot { get; set; }
     public bool AdvancedHighPrecisionTimer { get; set; } = false;
     public bool AutoSwitchPowerOnBattery { get; set; } = false;
 

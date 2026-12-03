@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Zefir.Controls;
@@ -37,6 +38,7 @@ public partial class MainWindow : Window
     private readonly SettingsService _settings = new();
     private readonly CleanerService _cleaner = new();
     private readonly GameModeService _gameMode;
+    private readonly ForensicBlackBoxService _forensics = new();
     private readonly HotkeyService _hotkey = new();
     private readonly TrayService _tray;
     private readonly OsdWindow _osd = new();
@@ -50,6 +52,7 @@ public partial class MainWindow : Window
     private List<StartupEntry> _startupEntries = new();
     private List<TweakItem> _tweaks = new();
     private List<AdvancedTweakItem> _advancedTweaks = new();
+    private List<SetupDriftItem> _currentDrifts = new();
 
     private string _activeTab = "turbo";
     private bool _isVisible;
@@ -138,11 +141,20 @@ public partial class MainWindow : Window
         UpdateTotalFreedFooter();
         _ = RefreshScanAsync();
 
-        // Limpeza automática ao ligar (se configurada) e checagem silenciosa de updates
+        // Limpeza automática ao ligar (se configurada), checagem de Guardião de Setup e updates
         _ = Task.Run(async () =>
         {
             await Task.Delay(4500);
             await Dispatcher.InvokeAsync(() => _ = CheckUpdatesAsync(showUpToDateMsg: false));
+
+            if (_settings.Settings.SavedSetupSnapshot != null)
+            {
+                var drifts = SetupGuardianService.CheckForDrift(_settings.Settings.SavedSetupSnapshot);
+                if (drifts.Count > 0)
+                {
+                    await Dispatcher.InvokeAsync(() => RenderSetupDrifts(drifts, showBanner: true));
+                }
+            }
 
             if (_settings.Settings.AutoCleanMode.Equals("startup", StringComparison.OrdinalIgnoreCase))
             {
@@ -240,8 +252,16 @@ public partial class MainWindow : Window
         DetectFullscreenGamesCheck.IsChecked = s.DetectFullscreenGamesAutomatically;
         CloseBloatCheck.IsChecked = s.GameModeCloseBloatApps;
         EcoQosBloatCheck.IsChecked = s.GameModeEcoQosBloat;
+        IsolateECoresCheck.IsChecked = s.GameModeIsolateECores;
         KeepDisplayAwakeCheck.IsChecked = s.GameModeKeepDisplayAwake;
+        ForensicBlackBoxCheck.IsChecked = s.EnableForensicBlackBox;
         BoostPriorityCheck.IsChecked = s.GameModeBoostPriority;
+
+        if (s.SavedSetupSnapshot != null)
+        {
+            SetupGuardianStatusText.Text =
+                $"Snapshot salvo em {s.SavedSetupSnapshot.SavedAtUtc.ToLocalTime():dd/MM HH:mm} (Monitor {s.SavedSetupSnapshot.MonitorHz} Hz).";
+        }
 
         SyncMixersCheck.IsChecked = s.SyncWithMixers;
         MixersDuckCycleBtn.Content = $"{s.MixersDuckPercent}%";
@@ -392,6 +412,8 @@ public partial class MainWindow : Window
                 if (_detectedGameTicks >= 2)
                 {
                     var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
+                    if (_settings.Settings.EnableForensicBlackBox)
+                        _forensics.StartSession(runningGame, _settings.Settings.WatchedGameProcesses);
                     UpdateGameModeUi();
                     string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
                         ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
@@ -404,8 +426,10 @@ public partial class MainWindow : Window
                 _detectedGameTicks = 0;
                 if (_gameMode.IsActive && _gameMode.ActivatedAutomatically)
                 {
+                    var report = _forensics.StopSession(saveReport: true);
                     await Task.Run(() => _gameMode.Deactivate());
                     UpdateGameModeUi();
+                    if (report != null) ShowPostMatchReport(report);
                     _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado", suppressInFullscreen: true);
                 }
             }
@@ -517,6 +541,7 @@ public partial class MainWindow : Window
         {
             PowerPlanText.Text = $"Plano atual: {_gameMode.GetActivePowerPlanName()}";
         }
+        UpdateScenarioButtons();
     }
 
     private void UpdateGameModeUi()
@@ -543,6 +568,227 @@ public partial class MainWindow : Window
             GameModeCard.BorderBrush = CreateFrozenBrush(Color.FromArgb(46, 255, 255, 255));
             PowerPlanText.Text = $"Plano atual: {_gameMode.GetActivePowerPlanName()}";
         }
+        UpdateScenarioButtons();
+    }
+
+    private void UpdateScenarioButtons()
+    {
+        var buttons = new[] { ScenarioCompetitiveBtn, ScenarioStreamerBtn, ScenarioFocusBtn, ScenarioSilentBtn };
+        var activeBg = CreateFrozenBrush(_theme.Accent);
+        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+        string cur = _gameMode.ActiveScenario;
+
+        foreach (var b in buttons)
+        {
+            bool active = string.Equals(b.Tag as string, cur, StringComparison.OrdinalIgnoreCase);
+            b.Background = active ? activeBg : inactiveBg;
+        }
+    }
+
+    private async void ScenarioBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string scenario) return;
+        btn.IsEnabled = false;
+        try
+        {
+            bool wasRecording = _forensics.IsRecording;
+            var (newScenario, label, summary) = await Task.Run(() => _gameMode.ApplyScenario(scenario));
+
+            if (newScenario is "competitive" or "streamer")
+            {
+                if (_settings.Settings.EnableForensicBlackBox && !_forensics.IsRecording)
+                    _forensics.StartSession($"Cenário {label}", _settings.Settings.WatchedGameProcesses);
+            }
+            else if (wasRecording)
+            {
+                var report = _forensics.StopSession(saveReport: true);
+                if (report != null) ShowPostMatchReport(report);
+            }
+
+            UpdateGameModeUi();
+            UpdateHealthUi();
+            GameModeSummaryText.Text = summary;
+            ActivityLogService.Record("Cenário", summary);
+            _osd.ShowMessage("\uE7FC", summary);
+        }
+        finally
+        {
+            btn.IsEnabled = true;
+        }
+    }
+
+    private void ShowPostMatchReport(PostMatchReport report)
+    {
+        PostMatchTitleText.Text = $"Caixa-Preta: {report.GameName} ({(int)Math.Max(1, report.Duration.TotalMinutes)} min)";
+        string pingPart = report.AvgPingMs > 0 ? $" • Ping: {report.AvgPingMs} ms (máx {report.MaxPingMs} ms)" : "";
+        PostMatchSummaryText.Text = $"Pico CPU: {report.PeakCpuPercent}% • Menor RAM livre: {report.MinFreeRamGb:0.1} GB{pingPart}";
+
+        PostMatchEventsPanel.Children.Clear();
+        if (report.Events.Count == 0)
+        {
+            PostMatchEventsPanel.Children.Add(new TextBlock
+            {
+                Text = "✓ Nenhum gargalo relevante de CPU, RAM ou rede detectado durante a sessão!",
+                Foreground = EmeraldBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 9.8,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        else
+        {
+            foreach (var ev in report.Events.Take(6))
+            {
+                var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                row.Children.Add(new TextBlock
+                {
+                    Text = $"[{ev.TimeLabel}] {ev.Kind}: {ev.Detail}",
+                    Foreground = ev.Kind == "REDE" ? AmberBrush : SecondaryTextBrush,
+                    FontFamily = new FontFamily("Segoe UI"),
+                    FontSize = 9.5,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+
+                if (!string.IsNullOrWhiteSpace(ev.CulpritProcess) &&
+                    !_settings.Settings.BackgroundBloatProcesses.Contains(ev.CulpritProcess))
+                {
+                    string culprit = ev.CulpritProcess;
+                    var addBtn = new Button
+                    {
+                        Content = "+ EcoQoS",
+                        Style = (Style)FindResource("PillButtonStyle"),
+                        FontSize = 9,
+                        Padding = new Thickness(6, 1, 6, 1),
+                        Margin = new Thickness(6, 0, 0, 0),
+                        ToolTip = $"Adicionar '{culprit}' à lista de apps de fundo para limitar no Modo Game"
+                    };
+                    addBtn.Click += (_, _) =>
+                    {
+                        if (_settings.Settings.BackgroundBloatProcesses.Add(culprit))
+                        {
+                            _settings.SaveSettings();
+                            RenderProcessTagLists();
+                            addBtn.IsEnabled = false;
+                            addBtn.Content = "Adicionado";
+                            _osd.ShowMessage("\uE73E", $"{culprit} adicionado à lista de fundo");
+                        }
+                    };
+                    Grid.SetColumn(addBtn, 1);
+                    row.Children.Add(addBtn);
+                }
+
+                PostMatchEventsPanel.Children.Add(row);
+            }
+        }
+
+        PostMatchReportCard.Visibility = Visibility.Visible;
+    }
+
+    private void DismissPostMatchBtn_Click(object sender, RoutedEventArgs e)
+    {
+        PostMatchReportCard.Visibility = Visibility.Collapsed;
+    }
+
+    private async void SaveSetupSnapshotBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSetupSnapshotBtn.IsEnabled = false;
+        try
+        {
+            var snap = await Task.Run(SetupGuardianService.CaptureCurrentSnapshot);
+            _settings.Settings.SavedSetupSnapshot = snap;
+            _settings.SaveSettings();
+            _currentDrifts.Clear();
+            SetupDriftBanner.Visibility = Visibility.Collapsed;
+            SetupDriftListPanel.Visibility = Visibility.Collapsed;
+            SetupGuardianStatusText.Text =
+                $"Setup Ideal salvo em {snap.SavedAtUtc.ToLocalTime():dd/MM HH:mm} (Monitor {snap.MonitorHz} Hz).";
+            ActivityLogService.Record("Guardião", $"Snapshot do Setup Ideal salvo (Monitor {snap.MonitorHz} Hz)");
+            _osd.ShowMessage("\uE73E", "Setup Ideal salvo no Guardião!");
+        }
+        finally
+        {
+            SaveSetupSnapshotBtn.IsEnabled = true;
+        }
+    }
+
+    private async void CheckSetupDriftBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settings.Settings.SavedSetupSnapshot == null)
+        {
+            _osd.ShowMessage("\uE7BA", "Clique em 'Salvar Ideal' primeiro para criar seu snapshot.");
+            return;
+        }
+
+        CheckSetupDriftBtn.IsEnabled = false;
+        try
+        {
+            var drifts = await Task.Run(() => SetupGuardianService.CheckForDrift(_settings.Settings.SavedSetupSnapshot));
+            RenderSetupDrifts(drifts, showBanner: drifts.Count > 0);
+            if (drifts.Count == 0)
+            {
+                SetupGuardianStatusText.Text = "✓ Tudo intacto! Nenhuma atualização do Windows alterou seu Setup Ideal.";
+                _osd.ShowMessage("\uE73E", "Setup Ideal 100% intacto!");
+            }
+        }
+        finally
+        {
+            CheckSetupDriftBtn.IsEnabled = true;
+        }
+    }
+
+    private void RenderSetupDrifts(List<SetupDriftItem> drifts, bool showBanner)
+    {
+        _currentDrifts = drifts;
+        SetupDriftListPanel.Children.Clear();
+
+        if (drifts.Count == 0)
+        {
+            SetupDriftBanner.Visibility = Visibility.Collapsed;
+            SetupDriftListPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SetupDriftBannerText.Text = $"⚠️ O Windows alterou {drifts.Count} ajuste(s) do seu Setup Ideal.";
+        SetupDriftBanner.Visibility = showBanner ? Visibility.Visible : Visibility.Collapsed;
+        SetupGuardianStatusText.Text = $"Atenção: {drifts.Count} diferença(s) detectada(s) em relação ao seu Setup Ideal:";
+        SetupDriftListPanel.Visibility = Visibility.Visible;
+
+        foreach (var d in drifts)
+        {
+            SetupDriftListPanel.Children.Add(new TextBlock
+            {
+                Text = $"• {d.Title}: {d.Detail}",
+                Foreground = AmberBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 9.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 3)
+            });
+        }
+    }
+
+    private async void RestoreSetupDriftBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentDrifts.Count == 0) return;
+        var driftsCopy = _currentDrifts.ToList();
+        var (fixedCount, skipped) = await Task.Run(() =>
+            SetupGuardianService.RestoreAutoFixableDrifts(driftsCopy, _settings, _gameMode.IsActive));
+
+        if (_settings.Settings.SavedSetupSnapshot != null)
+        {
+            var remaining = await Task.Run(() => SetupGuardianService.CheckForDrift(_settings.Settings.SavedSetupSnapshot));
+            RenderSetupDrifts(remaining, showBanner: remaining.Count > 0);
+        }
+
+        string msg = fixedCount > 0
+            ? $"{fixedCount} configuração(ões) restaurada(s)!"
+            : (skipped > 0 ? "Ajustes restantes exigem Modo Admin ou alteração manual no Monitor (Hz)." : "Nenhuma alteração pendente.");
+        if (fixedCount > 0) ActivityLogService.Record("Guardião", msg);
+        _osd.ShowMessage(fixedCount > 0 ? "\uE73E" : "\uE7BA", msg);
     }
 
     private async void ToggleGameModeBtn_Click(object sender, RoutedEventArgs e)
@@ -556,6 +802,8 @@ public partial class MainWindow : Window
             if (!_gameMode.IsActive)
             {
                 var res = await Task.Run(() => _gameMode.Activate(automatic: false));
+                if (_settings.Settings.EnableForensicBlackBox)
+                    _forensics.StartSession(res.BoostedGameName ?? "Modo Game", _settings.Settings.WatchedGameProcesses);
                 UpdateGameModeUi();
                 UpdateHealthUi();
                 string details = $"{res.PowerPlanLabel}";
@@ -569,9 +817,11 @@ public partial class MainWindow : Window
             }
             else
             {
+                var report = _forensics.StopSession(saveReport: true);
                 var res = await Task.Run(() => _gameMode.Deactivate());
                 UpdateGameModeUi();
                 UpdateHealthUi();
+                if (report != null) ShowPostMatchReport(report);
                 GameModeSummaryText.Text = $"Modo Game encerrado. Plano restaurado para {res.PowerPlanLabel}.";
                 ActivityLogService.Record("Modo Game", $"Desativado — plano restaurado ({res.PowerPlanLabel})");
                 _osd.ShowMessage("\uE7FC", $"Modo Game OFF ({res.PowerPlanLabel})");
@@ -1674,8 +1924,125 @@ public partial class MainWindow : Window
         }
         finally
         {
-            TestPingBtn.Content = "Testar Latência (Ping)";
+            TestPingBtn.Content = "Ping Rápido";
             TestPingBtn.IsEnabled = true;
+        }
+    }
+
+    private async void RunNetworkXRayBtn_Click(object sender, RoutedEventArgs e)
+    {
+        RunNetworkXRayBtn.IsEnabled = false;
+        RunNetworkXRayBtn.Content = "Analisando...";
+        NetworkSparklineHost.Visibility = Visibility.Visible;
+        NetworkXRayLinkText.Text = "Testando link físico, roteador e estabilidade (10 pacotes)...";
+        NetworkXRayDetailText.Text = "";
+
+        try
+        {
+            var r = await BenchmarkAndXRayService.RunNetworkXRayAsync();
+            string linkLabel = r.LinkSpeedMbps > 0 ? $"{r.LinkSpeedMbps} Mbps" : "N/D";
+            if (r.IsLinkCapped100Mbps)
+            {
+                NetworkXRayLinkText.Foreground = AmberBrush;
+                NetworkXRayLinkText.Text = $"⚠️ {r.ConnectionType} ({r.InterfaceName}) em {linkLabel} — cabo/porta capado em 100 Mbps!";
+            }
+            else
+            {
+                NetworkXRayLinkText.Foreground = EmeraldBrush;
+                NetworkXRayLinkText.Text = $"✓ {r.ConnectionType} ({r.InterfaceName}) • Link: {linkLabel}";
+            }
+
+            NetworkXRayDetailText.Text =
+                $"Roteador: {r.RouterAvgMs:0.#} ms (jitter {r.RouterJitterMs:0.#} ms, perda {r.RouterLossPct}%)\n" +
+                $"Internet 1.1.1.1: {r.InternetAvgMs:0.#} ms (jitter {r.InternetJitterMs:0.#} ms, perda {r.InternetLossPct}%)";
+
+            DrawSparkline(NetworkSparkline, NetworkSparklineCanvas, r.InternetSamplesMs);
+            ActivityLogService.Record("Rede", $"Raio-X: {r.ConnectionType} {linkLabel} • Ping {r.InternetAvgMs:0.#} ms • Jitter {r.InternetJitterMs:0.#} ms");
+        }
+        catch
+        {
+            NetworkXRayLinkText.Text = "Não foi possível completar o Raio-X de Rede.";
+        }
+        finally
+        {
+            RunNetworkXRayBtn.Content = "Raio-X (Jitter + Cabo)";
+            RunNetworkXRayBtn.IsEnabled = true;
+        }
+    }
+
+    private async void RunJitterBtn_Click(object sender, RoutedEventArgs e)
+    {
+        RunJitterBtn.IsEnabled = false;
+        RunJitterBtn.Content = "Medindo...";
+        BenchmarkResultHost.Visibility = Visibility.Visible;
+        BenchmarkHeadlineText.Text = "Medindo jitter do agendador do Windows...";
+        BenchmarkDetailText.Text = "";
+
+        try
+        {
+            var j = await BenchmarkAndXRayService.RunSchedulerJitterTestAsync();
+            BenchmarkHeadlineText.Text = $"Fluidez do Sistema: Nota {j.Grade} • Desvio médio: {j.AvgDeviationMs:0.##} ms (pico {j.MaxSpikeMs:0.##} ms)";
+            BenchmarkDetailText.Text = j.Summary;
+            JitterSparklineCanvas.Visibility = Visibility.Visible;
+            DrawSparkline(JitterSparkline, JitterSparklineCanvas, j.SamplesMs);
+            ActivityLogService.Record("Benchmark", $"Fluidez Nota {j.Grade} (jitter médio {j.AvgDeviationMs:0.##} ms)");
+        }
+        finally
+        {
+            RunJitterBtn.Content = "Medir Fluidez (Jitter)";
+            RunJitterBtn.IsEnabled = true;
+        }
+    }
+
+    private async void RunZefirScoreBtn_Click(object sender, RoutedEventArgs e)
+    {
+        RunZefirScoreBtn.IsEnabled = false;
+        RunZefirScoreBtn.Content = "Calculando...";
+        BenchmarkResultHost.Visibility = Visibility.Visible;
+        JitterSparklineCanvas.Visibility = Visibility.Collapsed;
+        BenchmarkHeadlineText.Text = "Executando benchmark real (Jitter + SSD + Rede + RAM)...";
+        BenchmarkDetailText.Text = "";
+
+        try
+        {
+            var (cur, prev) = await BenchmarkAndXRayService.RunZefirScoreBenchmarkAsync();
+            string deltaStr = "";
+            if (prev != null)
+            {
+                int diff = cur.TotalScore - prev.TotalScore;
+                string sign = diff >= 0 ? "+" : "";
+                deltaStr = $" (anterior: {prev.TotalScore} • {sign}{diff} pts)";
+            }
+
+            BenchmarkHeadlineText.Text = $"Zefir Score: {cur.TotalScore}/100 (Nota {cur.Grade}){deltaStr}";
+            BenchmarkDetailText.Text =
+                $"Jitter SO: {cur.JitterMs:0.##} ms • Disco 1MB: {cur.DiskMs:0.#} ms • Ping: {cur.NetMs:0.#} ms • RAM livre: {cur.FreeRamPct}%";
+            ActivityLogService.Record("Benchmark", $"Zefir Score: {cur.TotalScore}/100 (Nota {cur.Grade}){deltaStr}");
+        }
+        finally
+        {
+            RunZefirScoreBtn.Content = "Rodar Zefir Score";
+            RunZefirScoreBtn.IsEnabled = true;
+        }
+    }
+
+    private static void DrawSparkline(Polyline line, Canvas canvas, List<double> samples)
+    {
+        line.Points.Clear();
+        if (samples == null || samples.Count < 2) return;
+
+        double w = canvas.ActualWidth > 40 ? canvas.ActualWidth : 330;
+        double h = canvas.Height > 10 ? canvas.Height - 4 : 30;
+        double min = samples.Min();
+        double max = samples.Max();
+        double range = Math.Max(1.0, max - min);
+
+        for (int i = 0; i < samples.Count; i++)
+        {
+            double x = (i / (double)(samples.Count - 1)) * w;
+            double norm = (samples[i] - min) / range;
+            double y = h - (norm * (h - 4)) + 2;
+            line.Points.Add(new Point(x, y));
         }
     }
 
@@ -2121,6 +2488,49 @@ public partial class MainWindow : Window
         }
     }
 
+    private void IsolateECoresCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool want = IsolateECoresCheck.IsChecked == true;
+        if (!want)
+        {
+            _settings.Settings.GameModeIsolateECores = false;
+            _settings.SaveSettings();
+            CpuTopologyService.RestoreAllAffinities();
+            return;
+        }
+
+        IsolateECoresCheck.IsChecked = false;
+        var topo = CpuTopologyService.DetectTopology();
+        ShowCustomConfirmModal(
+            title: "Isolamento Inteligente de E-Cores / CCD Secundário",
+            badges: "0% risco anti-cheat  •  100% reversível  •  Nunca toca em jogos",
+            whatItDoes: $"Topologia detectada: {topo.SummaryLabel}.\n\nAo entrar no Modo Game, move APENAS os aplicativos comuns da sua lista de fundo (Chrome, OneDrive, Teams, etc.) para os núcleos secundários — e devolve todos os núcleos ao sair do jogo.",
+            benefits: "• Mantém P-Cores e Cache L3 / 3D V-Cache limpos para o jogo (melhora 1% lows).\n• NUNCA abre handle nem altera afinidade do executável do jogo ou anti-cheat (segurança anti-ban total).",
+            drawbacks: topo.BackgroundCoreMask == 0
+                ? "• Sua CPU possui poucos núcleos lógicos — não terá efeito nesta máquina."
+                : "• Aplicativos pesados que você adicionou na lista de fundo ficarão mais lentos enquanto o Modo Game estiver ativo.",
+            confirmLabel: "Entendi, ativar isolamento",
+            onConfirmAsync: () =>
+            {
+                _settings.Settings.GameModeIsolateECores = true;
+                _settings.SaveSettings();
+                IsolateECoresCheck.IsChecked = true;
+                ActivityLogService.Record("Modo Game", $"Isolamento de E-Cores/CCD ativado ({topo.SummaryLabel})");
+                _osd.ShowMessage("\uE73E", "Isolamento de E-Cores ativado!");
+                return Task.CompletedTask;
+            });
+    }
+
+    private void ForensicBlackBoxCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.EnableForensicBlackBox = ForensicBlackBoxCheck.IsChecked == true;
+        _settings.SaveSettings();
+        if (!_settings.Settings.EnableForensicBlackBox)
+        {
+            _forensics.StopSession(saveReport: false);
+        }
+    }
+
     private async void CheckWingetBtn_Click(object sender, RoutedEventArgs e)
     {
         CheckWingetBtn.IsEnabled = false;
@@ -2508,8 +2918,10 @@ public partial class MainWindow : Window
         {
             SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
-            if (_gameMode.IsActive) _gameMode.Deactivate();
+            _forensics.StopSession(saveReport: false);
+            if (_gameMode.IsActive || _gameMode.ActiveScenario != "normal") _gameMode.Deactivate();
             AdvancedTweaksService.DisableHighPrecisionTimer();
+            CpuTopologyService.RestoreAllAffinities();
             EcoQosService.RestoreAllEcoQos();
             EcoQosService.SetKeepDisplayAwake(false);
             if (_settings.Settings.SyncWithMixers)

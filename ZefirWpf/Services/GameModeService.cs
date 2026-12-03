@@ -53,6 +53,7 @@ public sealed class GameModeService
     public bool IsActive { get; private set; }
     public bool ActivatedAutomatically { get; private set; }
     public string? ActiveGameProcessName { get; private set; }
+    public string ActiveScenario { get; private set; } = "normal";
 
     public GameModeService(SettingsService settings)
     {
@@ -225,6 +226,14 @@ public sealed class GameModeService
             closedCount = CloseSafeBackgroundBloat();
         }
 
+        if (_settings.Settings.GameModeIsolateECores)
+        {
+            // Isolamento seguro (Process Lasso Reverso): APENAS lista branca de fundo, NUNCA jogos/anti-cheats
+            CpuTopologyService.IsolateBackgroundApps(
+                _settings.Settings.BackgroundBloatProcesses,
+                _settings.Settings.WatchedGameProcesses);
+        }
+
         if (_settings.Settings.GameModeKeepDisplayAwake)
         {
             EcoQosService.SetKeepDisplayAwake(true);
@@ -267,6 +276,7 @@ public sealed class GameModeService
         IsActive = true;
         ActivatedAutomatically = automatic;
         ActiveGameProcessName = boostedGame;
+        ActiveScenario = "competitive";
 
         return new GameModeResult
         {
@@ -281,6 +291,7 @@ public sealed class GameModeService
     public GameModeResult Deactivate()
     {
         AdvancedTweaksService.DisableHighPrecisionTimer();
+        CpuTopologyService.RestoreAllAffinities();
         EcoQosService.RestoreAllEcoQos();
         EcoQosService.SetKeepDisplayAwake(false);
         RestoreBoostedPriorities();
@@ -309,12 +320,98 @@ public sealed class GameModeService
         IsActive = false;
         ActivatedAutomatically = false;
         ActiveGameProcessName = null;
+        ActiveScenario = "normal";
 
         return new GameModeResult
         {
             Activated = false,
             PowerPlanLabel = restoredName
         };
+    }
+
+    private static readonly HashSet<string> FocusLauncherTargets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "steam", "steamwebhelper", "EpicGamesLauncher", "RiotClientServices", "Battle.net", "UbisoftConnect"
+    };
+
+    /// <summary>
+    /// Orquestrador de 4 Cenários (Competitivo, Streamer, Foco, Silencioso) — 100% reversível.
+    /// </summary>
+    public (string Scenario, string Label, string Summary) ApplyScenario(string scenario)
+    {
+        if (string.Equals(ActiveScenario, scenario, StringComparison.OrdinalIgnoreCase) ||
+            scenario.Equals("normal", StringComparison.OrdinalIgnoreCase))
+        {
+            var off = Deactivate();
+            return ("normal", "Normal", $"Cenário Normal restaurado ({off.PowerPlanLabel}).");
+        }
+
+        // Limpa estado anterior antes de entrar no novo cenário
+        if (IsActive || ActiveScenario != "normal")
+        {
+            Deactivate();
+        }
+
+        switch (scenario.ToLowerInvariant())
+        {
+            case "competitive":
+                var res = Activate(automatic: false);
+                ActiveScenario = "competitive";
+                return ("competitive", "Competitivo", $"Modo Competitivo ativo ({res.PowerPlanLabel}).");
+
+            case "streamer":
+                SaveCurrentPlanIfNotPerformance();
+                string streamPlan = TryActivateUltimatePerformance()
+                    ? "Desempenho Máximo"
+                    : (SetPowerPlan(HighPerfGuidStruct) ? "Alto Desempenho" : GetActivePowerPlanName());
+                if (_settings.Settings.GameModeKeepDisplayAwake) EcoQosService.SetKeepDisplayAwake(true);
+                if (_settings.Settings.SyncWithAfterburner)
+                    EcosystemSyncService.ApplyAfterburnerProfile(_settings.Settings.AfterburnerGameProfile);
+                IsActive = true;
+                ActivatedAutomatically = false;
+                ActiveScenario = "streamer";
+                return ("streamer", "Streamer", $"Modo Streamer ativo ({streamPlan} • OBS/Discord blindados).");
+
+            case "focus":
+                SaveCurrentPlanIfNotPerformance();
+                SetPowerPlan(BalancedGuidStruct);
+                EcoQosService.ApplyEcoQosToBackgroundApps(FocusLauncherTargets, _settings.Settings.WatchedGameProcesses);
+                if (_settings.Settings.SyncWithMixers)
+                    EcosystemSyncService.NotifyMixersGameMode(true, "", 30);
+                IsActive = false;
+                ActiveScenario = "focus";
+                return ("focus", "Foco / Trabalho", "Modo Foco ativo (Equilibrado + launchers em EcoQoS).");
+
+            case "silent":
+                SaveCurrentPlanIfNotPerformance();
+                if (!SetPowerPlan(PowerSaverGuidStruct)) SetPowerPlan(BalancedGuidStruct);
+                EcoQosService.ApplyEcoQosToBackgroundApps(_settings.Settings.BackgroundBloatProcesses, _settings.Settings.WatchedGameProcesses);
+                if (_settings.Settings.SyncWithAfterburner)
+                    EcosystemSyncService.ApplyAfterburnerProfile(_settings.Settings.AfterburnerIdleProfile);
+                IsActive = false;
+                ActiveScenario = "silent";
+                return ("silent", "Silencioso", $"Modo Silencioso ativo ({GetActivePowerPlanName()} + EcoQoS).");
+
+            default:
+                return ("normal", "Normal", "Cenário padrão.");
+        }
+    }
+
+    private void SaveCurrentPlanIfNotPerformance()
+    {
+        string currentGuid = GetActivePowerPlanGuid();
+        string savedUltimate = _settings.Settings.UltimatePerformancePlanGuid;
+        bool alreadyPerf =
+            currentGuid.Equals(HighPerformanceGuid, StringComparison.OrdinalIgnoreCase) ||
+            currentGuid.Equals(UltimatePerformanceGuid, StringComparison.OrdinalIgnoreCase) ||
+            currentGuid.Equals(PowerSaverGuid, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(savedUltimate) && currentGuid.Equals(savedUltimate, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrEmpty(currentGuid) && !alreadyPerf)
+        {
+            _settings.Settings.SavedPreviousPowerPlanGuid = currentGuid;
+            _settings.SaveSettings();
+        }
     }
 
     /// <summary>
