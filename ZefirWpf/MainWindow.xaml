@@ -801,7 +801,15 @@
                                                    FontSize="10"
                                                    TextWrapping="Wrap"/>
 
-                                        <StackPanel x:Name="AdvancedTweaksListPanel" Visibility="Collapsed" Margin="0,8,0,0"/>
+                                        <!-- Filtros rápidos das opções avançadas -->
+                                        <UniformGrid x:Name="AdvancedFilterBar" Columns="4" Visibility="Collapsed" Margin="0,7,0,2">
+                                            <Button x:Name="AdvFilterAllBtn" Tag="all" Content="Todos" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="3,3" Margin="0,0,3,0" Click="AdvFilterBtn_Click"/>
+                                            <Button x:Name="AdvFilterHwBtn" Tag="hw" Content="Jogos &amp; HW" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="3,3" Margin="0,0,3,0" Click="AdvFilterBtn_Click"/>
+                                            <Button x:Name="AdvFilterGpoBtn" Tag="gpo" Content="Políticas GPO" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="3,3" Margin="0,0,3,0" Click="AdvFilterBtn_Click"/>
+                                            <Button x:Name="AdvFilterMaintBtn" Tag="maint" Content="Manutenção" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="3,3" Click="AdvFilterBtn_Click"/>
+                                        </UniformGrid>
+
+                                        <StackPanel x:Name="AdvancedTweaksListPanel" Visibility="Collapsed" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
 

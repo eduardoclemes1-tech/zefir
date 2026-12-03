@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private List<SetupDriftItem> _currentDrifts = new();
 
     private string _activeTab = "turbo";
+    private string _advancedFilter = "all";
     private bool _isVisible;
     private bool _settingsOpen;
     private bool _dialogOpen;
@@ -88,6 +89,8 @@ public partial class MainWindow : Window
         _tray = new TrayService(
             onToggle: () => Dispatcher.Invoke(ToggleFlyout),
             onToggleGameMode: () => Dispatcher.Invoke(() => _ = ToggleGameModeAsync()),
+            onSelectScenario: sc => Dispatcher.Invoke(() => _ = ApplyScenarioByNameAsync(sc)),
+            getActiveScenario: () => _gameMode.ActiveScenario,
             onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
             onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
             onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
@@ -591,30 +594,35 @@ public partial class MainWindow : Window
         btn.IsEnabled = false;
         try
         {
-            bool wasRecording = _forensics.IsRecording;
-            var (newScenario, label, summary) = await Task.Run(() => _gameMode.ApplyScenario(scenario));
-
-            if (newScenario is "competitive" or "streamer")
-            {
-                if (_settings.Settings.EnableForensicBlackBox && !_forensics.IsRecording)
-                    _forensics.StartSession($"Cenário {label}", _settings.Settings.WatchedGameProcesses);
-            }
-            else if (wasRecording)
-            {
-                var report = _forensics.StopSession(saveReport: true);
-                if (report != null) ShowPostMatchReport(report);
-            }
-
-            UpdateGameModeUi();
-            UpdateHealthUi();
-            GameModeSummaryText.Text = summary;
-            ActivityLogService.Record("Cenário", summary);
-            _osd.ShowMessage("\uE7FC", summary);
+            await ApplyScenarioByNameAsync(scenario);
         }
         finally
         {
             btn.IsEnabled = true;
         }
+    }
+
+    private async Task ApplyScenarioByNameAsync(string scenario)
+    {
+        bool wasRecording = _forensics.IsRecording;
+        var (newScenario, label, summary) = await Task.Run(() => _gameMode.ApplyScenario(scenario));
+
+        if (newScenario is "competitive" or "streamer")
+        {
+            if (_settings.Settings.EnableForensicBlackBox && !_forensics.IsRecording)
+                _forensics.StartSession($"Cenário {label}", _settings.Settings.WatchedGameProcesses);
+        }
+        else if (wasRecording)
+        {
+            var report = _forensics.StopSession(saveReport: true);
+            if (report != null) ShowPostMatchReport(report);
+        }
+
+        UpdateGameModeUi();
+        UpdateHealthUi();
+        GameModeSummaryText.Text = summary;
+        ActivityLogService.Record("Cenário", summary);
+        _osd.ShowMessage("\uE7FC", summary);
     }
 
     private void ShowPostMatchReport(PostMatchReport report)
@@ -1624,12 +1632,47 @@ public partial class MainWindow : Window
     private void ToggleAdvancedSectionBtn_Click(object sender, RoutedEventArgs e)
     {
         _advancedSectionExpanded = !_advancedSectionExpanded;
+        AdvancedFilterBar.Visibility = _advancedSectionExpanded ? Visibility.Visible : Visibility.Collapsed;
         AdvancedTweaksListPanel.Visibility = _advancedSectionExpanded ? Visibility.Visible : Visibility.Collapsed;
         ToggleAdvancedSectionBtn.Content = _advancedSectionExpanded ? "Ocultar" : "Expandir";
         if (_advancedSectionExpanded)
         {
+            UpdateAdvancedFilterButtons();
             RefreshAdvancedTweaksList();
         }
+    }
+
+    private void AdvFilterBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string filter)
+        {
+            _advancedFilter = filter;
+            UpdateAdvancedFilterButtons();
+            RefreshAdvancedTweaksList();
+        }
+    }
+
+    private void UpdateAdvancedFilterButtons()
+    {
+        var buttons = new[] { AdvFilterAllBtn, AdvFilterHwBtn, AdvFilterGpoBtn, AdvFilterMaintBtn };
+        var activeBg = CreateFrozenBrush(_theme.Accent);
+        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+        foreach (var b in buttons)
+        {
+            bool active = string.Equals(b.Tag as string, _advancedFilter, StringComparison.OrdinalIgnoreCase);
+            b.Background = active ? activeBg : inactiveBg;
+        }
+    }
+
+    private bool MatchesAdvancedFilter(AdvancedTweakItem item)
+    {
+        return _advancedFilter switch
+        {
+            "gpo" => item.Id.StartsWith("gpo_", StringComparison.OrdinalIgnoreCase),
+            "maint" => item.IsActionOnly,
+            "hw" => !item.Id.StartsWith("gpo_", StringComparison.OrdinalIgnoreCase) && !item.IsActionOnly,
+            _ => true
+        };
     }
 
     private void RefreshAdvancedTweaksList()
@@ -1638,7 +1681,7 @@ public partial class MainWindow : Window
         AdvancedTweaksListPanel.Children.Clear();
         bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
 
-        foreach (var item in _advancedTweaks)
+        foreach (var item in _advancedTweaks.Where(MatchesAdvancedFilter))
         {
             var card = new Border
             {

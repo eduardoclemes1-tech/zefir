@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco Acrylic real (`SetWindowCompositionAttribute`), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases.
-- **Versão atual:** `v2.0.0` (tag `v2.0.0`)
+- **Versão atual:** `v2.0.1` (tag `v2.0.1`)
 
 ## 2. Arquitetura (`ZefirWpf/`)
 - `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), handler global de erros, versão do app (`AppVersion`).
@@ -56,6 +56,7 @@
 - **`v1.4.0`** (2026-12-03): Suite completa centrada na escolha do usuário — Check-up Gamer somente-leitura (Monitor Hz, RAM SMBIOS/XMP, SSD, GPU MSI, HAGS, HVCI, Uptime); Top 5 Consumo de RAM com bloqueio de processos protegidos e confirmação; Analisador de Arquivos Grandes (> 250 MB) com envio seguro para Lixeira; Ponto de Restauração do Windows em 1 clique; 6 novas opções avançadas com modal educativo (USB Selective Suspend, PCIe ASPM, GPU MSI Mode, Windows Search, SysMain e Energia Automática Tomada/Bateria); Perfis individuais por jogo; Backup Exportar/Importar `.json` e Histórico visual de ações.
 - **`v1.5.0`** (2026-12-03): Motor EcoQoS + Políticas de Grupo Oficiais + Ecossistema — Modo Eficiência (`SetProcessInformation`/E-Cores) sem fechar apps de fundo; `SetThreadExecutionState` (não apagar tela no controle); 6 Políticas de Grupo oficiais (`ExcludeWUDriversInQualityUpdate`, `NoAutoRebootWithLoggedOnUsers`, `AllowNewsAndInterests`, `TurnOffWindowsCopilot`, `DisableWindowsConsumerFeatures`, `AllowTelemetry=1`); Manutenção real sob demanda (`ReTRIM` SSD + `DISM/SFC`); detector OBS + RTSS no Check-up; atualizador sob demanda de Runtimes/Apps via `winget`; sincronização opcional com **Mixers** (ponte local independente), **MSI Afterburner** e **FanControl**.
 - **`v2.0.0`** (2026-12-03): Revolução anti-ban — Caixa-Preta Forense Pós-Partida (zero DLL/handles em jogos); Isolamento Inteligente de E-Cores / CCD Secundário via `GetLogicalProcessorInformationEx` (apenas lista branca de apps de fundo); Guardião de Setup Anti-Reset do Windows Update; Termômetro de Fluidez (Jitter) e Raio-X de Rede Gamer (alerta de cabo 100 Mbps + sparklines WPF); Orquestrador de 4 Cenários (Competitivo, Streamer, Foco, Silencioso) e Zefir Score Pessoal (Antes vs. Depois).
+- **`v2.0.1`** (2026-12-03): Polimento final — filtros rápidos no Modo Avançado (`Todos | Jogos & HW | Políticas GPO | Manutenção`), submenu de Cenários do PC direto no ícone da bandeja (`TrayService`), `README.md` v2.0 e `CHANGELOG.md`.
 
 ## 5. Sessão Atual (2026-12-03)
 - Auditoria completa + evolução até **`Zefir v2.0.0`** e **`Mixers v2.3.0`** (mantendo os dois repositórios 100% independentes e 100% seguros contra anti-cheats).

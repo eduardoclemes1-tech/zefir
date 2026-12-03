@@ -1,0 +1,45 @@
+# Changelog — Zefir ⚡
+
+Todas as mudanças notáveis do projeto são documentadas neste arquivo.
+
+## [2.0.1] — 2026-12-03
+- **UX do Modo Avançado:** filtros rápidos por categoria (`Todos`, `Jogos & HW`, `Políticas GPO`, `Manutenção`).
+- **System Tray:** novo submenu **Cenários do PC** (`Normal`, `Competitivo`, `Streamer`, `Foco / Trabalho`, `Silencioso`) direto no clique direito da bandeja.
+- **Documentação:** `README.md` atualizado para a geração `v2.0` e adição deste `CHANGELOG.md`.
+
+## [2.0.0] — 2026-12-03
+- **Caixa-Preta Forense Pós-Partida:** monitoramento leve sem injeção de DLL nem handles em jogos/anti-cheats, gerando relatório de gargalos (CPU, RAM, rede) ao fechar o jogo com botão 1 clique para EcoQoS.
+- **Isolamento Inteligente de E-Cores / CCD Secundário:** leitura nativa da topologia via `GetLogicalProcessorInformationEx` isolando apenas apps comuns da lista branca de fundo durante o Modo Game (0% toque em jogos).
+- **Guardião de Setup (Anti-Reset):** snapshot de Hz, Game DVR, Modo de Jogo, Fast Startup e GPOs com detecção automática de regressões após Windows Update e restauração em 1 clique.
+- **Orquestrador de 4 Cenários:** `Competitivo`, `Streamer` (OBS/Discord blindados), `Foco / Trabalho` e `Silencioso / Economia`.
+- **Raio-X de Rede Gamer:** detecção de cabo Ethernet capado em 100 Mbps + Jitter + Perda de Pacotes (Roteador vs. Internet) com sparkline ao vivo.
+- **Termômetro de Fluidez (Jitter) & Zefir Score:** medição real do agendador do Windows com sparkline e comparação histórica Antes vs. Depois.
+
+## [1.5.0] — 2026-12-03
+- **EcoQoS nativo (`SetProcessInformation`)** para apps de fundo sem fechá-los + `SetThreadExecutionState` (não apagar tela jogando no controle).
+- **6 Políticas de Grupo oficiais (`HKLM\SOFTWARE\Policies`)** com modal de benefícios/malefícios (drivers no Windows Update, bloqueio de reinício logado, Widgets, Copilot, Bloatware Microsoft, Telemetria mínima).
+- **Manutenção sob demanda:** `ReTRIM` no SSD (`C:\`) e reparo de integridade `DISM + SFC`.
+- **Ecossistema opcional:** ponte local independente **Zefir ↔ Mixers**, **MSI Afterburner CLI**, **FanControl CLI**, detector OBS + RTSS no Check-up e atualizador de runtimes/apps via `winget`.
+
+## [1.4.0] — 2026-12-03
+- **Check-up Gamer do PC (somente leitura):** Monitor Hz, RAM SMBIOS/XMP, folga SSD, GPU MSI, HAGS, HVCI e Uptime.
+- **Top 5 Consumo de RAM** com proteção total contra encerramento de processos do sistema/jogos.
+- **Analisador de Arquivos Grandes (> 250 MB)** com envio seguro para a Lixeira.
+- **Ponto de Restauração do Windows** em 1 clique.
+- **6 novas opções avançadas:** Suspensão Seletiva de USB, Economia PCIe (ASPM), Modo MSI da GPU, `WSearch`, `SysMain` e Energia Automática Tomada/Bateria.
+- **Perfis individuais por jogo**, **Backup Exportar/Importar `.json`** e **Histórico visual de ações**.
+
+## [1.3.0] — 2026-12-03
+- **Modo Avançado (Power User)** opcional com modal obrigatório de *O que faz / Benefícios / Malefícios / Reversibilidade*: HVCI/VBS, HAGS, MPO, Core Parking (`CPMINCORES`), Fast Startup, Timer 0,5 ms exclusivo do Modo Game e Purga sob demanda de Memória Standby.
+
+## [1.2.0] — 2026-12-03
+- **Blindagem total para jogos:** remoção definitiva da categoria `gpu_shaders` e do `Windows\Prefetch`.
+- Substituição completa de `powercfg.exe` por API nativa `powrprof.dll` com desbloqueio automático de Desempenho Máximo.
+- Polling ultraleve via `CreateToolhelp32Snapshot` e pausa universal em tela cheia (`SHQueryUserNotificationState`).
+- Otimização TCP (Nagle), teste de Ping, indicador de Uptime real e listas editáveis de jogos e apps na UI.
+
+## [1.1.1] — 2026-11-28
+- Hardening de segurança, guarda FSE no OSD, filtro de adaptadores VPN no DNS e proteção ampliada no gerenciador de boot.
+
+## [1.0.0] — 2026-11-27
+- Lançamento inicial do Zefir (C# + WPF `.NET 8`, Acrylic UI, Modo Game, Limpador Inteligente, Boot Manager, Tweaks Windows & Auto-Update).

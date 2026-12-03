@@ -19,7 +19,9 @@ public sealed class TrayService : IDisposable
     private readonly Forms.NotifyIcon _notifyIcon;
     private readonly Forms.ToolStripMenuItem _gameModeItem;
     private readonly Forms.ToolStripMenuItem _autostartItem;
+    private readonly Dictionary<string, Forms.ToolStripMenuItem> _scenarioItems = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<bool> _isGameMode;
+    private readonly Func<string> _getActiveScenario;
     private readonly Func<bool> _isAutostart;
     private readonly Dictionary<bool, Icon> _iconCache = new();
     private bool? _lastGameModeState;
@@ -27,6 +29,8 @@ public sealed class TrayService : IDisposable
     public TrayService(
         Action onToggle,
         Action onToggleGameMode,
+        Action<string> onSelectScenario,
+        Func<string> getActiveScenario,
         Action onQuickClean,
         Action onOptimizeRam,
         Action onToggleAutostart,
@@ -36,6 +40,7 @@ public sealed class TrayService : IDisposable
         Action onQuit)
     {
         _isGameMode = isGameMode;
+        _getActiveScenario = getActiveScenario;
         _isAutostart = isAutostart;
 
         var menu = new Forms.ContextMenuStrip();
@@ -51,6 +56,27 @@ public sealed class TrayService : IDisposable
             _gameModeItem.Checked = _isGameMode();
         };
         menu.Items.Add(_gameModeItem);
+
+        // Submenu rápido dos 4 Cenários + Normal
+        var scenariosMenu = new Forms.ToolStripMenuItem("Cenários do PC");
+        (string Key, string Label)[] scenarios =
+        {
+            ("normal", "Normal (Padrão)"),
+            ("competitive", "Competitivo (FPS Máximo)"),
+            ("streamer", "Streamer (OBS/Discord blindados)"),
+            ("focus", "Foco / Trabalho"),
+            ("silent", "Silencioso / Economia")
+        };
+        foreach (var (key, label) in scenarios)
+        {
+            string captured = key;
+            var item = new Forms.ToolStripMenuItem(label);
+            item.Click += (_, _) => onSelectScenario(captured);
+            _scenarioItems[key] = item;
+            scenariosMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(scenariosMenu);
+
         menu.Items.Add("Limpeza rápida agora", null, (_, _) => onQuickClean());
         menu.Items.Add("Otimizar memória RAM", null, (_, _) => onOptimizeRam());
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -73,6 +99,11 @@ public sealed class TrayService : IDisposable
         {
             _gameModeItem.Checked = _isGameMode();
             _autostartItem.Checked = _isAutostart();
+            string activeSc = _getActiveScenario();
+            foreach (var (k, it) in _scenarioItems)
+            {
+                it.Checked = string.Equals(k, activeSc, StringComparison.OrdinalIgnoreCase);
+            }
         };
 
         _notifyIcon = new Forms.NotifyIcon
