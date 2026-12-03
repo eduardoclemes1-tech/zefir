@@ -53,4 +53,4 @@
 - **`v1.5.0`** (2026-12-03): Motor EcoQoS + Políticas de Grupo Oficiais + Ecossistema — Modo Eficiência (`SetProcessInformation`/E-Cores) sem fechar apps de fundo; `SetThreadExecutionState` (não apagar tela no controle); 6 Políticas de Grupo oficiais (`ExcludeWUDriversInQualityUpdate`, `NoAutoRebootWithLoggedOnUsers`, `AllowNewsAndInterests`, `TurnOffWindowsCopilot`, `DisableWindowsConsumerFeatures`, `AllowTelemetry=1`); Manutenção real sob demanda (`ReTRIM` SSD + `DISM/SFC`); detector OBS + RTSS no Check-up; atualizador sob demanda de Runtimes/Apps via `winget`; sincronização opcional com **Mixers** (ponte local independente), **MSI Afterburner** e **FanControl**.
 
 ## 5. Sessão Atual (2026-12-03)
-- Auditoria completa + `v1.2.0`, `v1.3.0`, `v1.4.0` e `v1.5.0` implementados e integrados opcionalmente com **Mixers v2.2.0** (mantendo os dois repositórios 100% independentes).
+- Auditoria completa + `v1.2.0`, `v1.3.0`, `v1.4.0` e `v1.5.0` implementados e integrados opcionalmente com **Mixers v2.3.0** (mantendo os dois repositórios 100% independentes).
