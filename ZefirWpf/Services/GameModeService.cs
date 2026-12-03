@@ -208,6 +208,11 @@ public sealed class GameModeService
             TryBoostProcessPriority(boostedGame);
         }
 
+        if (_settings.Settings.AdvancedHighPrecisionTimer)
+        {
+            AdvancedTweaksService.EnableHighPrecisionTimer();
+        }
+
         // Nunca executa EmptyWorkingSet quando o Modo Game é ativado automaticamente ao abrir um jogo
         // (evita page-fault stutter no carregamento). No modo manual, só atua se a RAM >= 75% e sem jogo em tela cheia.
         long freedRam = 0;
@@ -234,6 +239,7 @@ public sealed class GameModeService
 
     public GameModeResult Deactivate()
     {
+        AdvancedTweaksService.DisableHighPrecisionTimer();
         RestoreBoostedPriorities();
 
         string restoreGuid = _settings.Settings.SavedPreviousPowerPlanGuid;

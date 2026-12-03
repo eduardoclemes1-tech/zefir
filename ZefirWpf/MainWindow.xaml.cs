@@ -49,10 +49,14 @@ public partial class MainWindow : Window
     private List<CleanupCategory> _categories = new();
     private List<StartupEntry> _startupEntries = new();
     private List<TweakItem> _tweaks = new();
+    private List<AdvancedTweakItem> _advancedTweaks = new();
 
     private string _activeTab = "turbo";
     private bool _isVisible;
     private bool _settingsOpen;
+    private bool _advancedSectionExpanded;
+    private AdvancedTweakItem? _pendingAdvancedTweak;
+    private CheckBox? _pendingAdvancedToggle;
     private bool _pinnedWindow;
     private bool _isScanning;
     private bool _isCleaning;
@@ -291,6 +295,7 @@ public partial class MainWindow : Window
         if (!_isVisible) return;
         _isVisible = false;
         _recordingHotkeyId = 0;
+        CloseAdvancedWarningModal();
         _healthTimer.Stop();
 
         if (_settings.Settings.Animations)
@@ -983,6 +988,198 @@ public partial class MainWindow : Window
             card.Child = grid;
             TweaksListPanel.Children.Add(card);
         }
+
+        RefreshAdvancedTweaksList();
+    }
+
+    private void ToggleAdvancedSectionBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _advancedSectionExpanded = !_advancedSectionExpanded;
+        AdvancedTweaksListPanel.Visibility = _advancedSectionExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ToggleAdvancedSectionBtn.Content = _advancedSectionExpanded ? "Ocultar" : "Expandir";
+        if (_advancedSectionExpanded)
+        {
+            RefreshAdvancedTweaksList();
+        }
+    }
+
+    private void RefreshAdvancedTweaksList()
+    {
+        _advancedTweaks = AdvancedTweaksService.LoadAdvancedTweaks(_settings);
+        AdvancedTweaksListPanel.Children.Clear();
+        bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
+
+        foreach (var item in _advancedTweaks)
+        {
+            var card = new Border
+            {
+                Background = CreateFrozenBrush(Color.FromArgb(140, 26, 20, 34)),
+                BorderBrush = CreateFrozenBrush(Color.FromArgb(48, 251, 191, 36)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(9, 7, 9, 7),
+                Margin = new Thickness(0, 0, 0, 5)
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            var titleRow = new WrapPanel { Orientation = Orientation.Horizontal };
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = item.Title,
+                Foreground = PrimaryTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 5, 1)
+            });
+
+            titleRow.Children.Add(CreateSmallBadge(item.ImpactTag, AmberBrush));
+            if (item.RequiresAdmin && !isAdmin)
+            {
+                titleRow.Children.Add(CreateSmallBadge("ADMIN", AmberBrush));
+            }
+            if (item.RequiresReboot)
+            {
+                titleRow.Children.Add(CreateSmallBadge("REINICIAR", SecondaryTextBrush));
+            }
+
+            textStack.Children.Add(titleRow);
+            textStack.Children.Add(new TextBlock
+            {
+                Text = item.ShortDescription,
+                Foreground = MutedTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 9.8,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            Grid.SetColumn(textStack, 0);
+            grid.Children.Add(textStack);
+
+            var captured = item;
+            if (item.IsActionOnly)
+            {
+                var actionBtn = new Button
+                {
+                    Content = "Executar",
+                    Style = (Style)FindResource("PillButtonStyle"),
+                    FontSize = 10,
+                    Padding = new Thickness(8, 3, 8, 3),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                actionBtn.Click += (_, _) => ShowAdvancedWarningModal(captured, null);
+                Grid.SetColumn(actionBtn, 1);
+                grid.Children.Add(actionBtn);
+            }
+            else
+            {
+                var toggle = new CheckBox
+                {
+                    Style = (Style)FindResource("CompactSwitchStyle"),
+                    IsChecked = item.IsApplied,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                toggle.Click += (_, _) =>
+                {
+                    bool wantEnable = toggle.IsChecked == true;
+                    if (wantEnable)
+                    {
+                        // Segura desligado até o usuário confirmar conscientemente no aviso
+                        toggle.IsChecked = false;
+                        ShowAdvancedWarningModal(captured, toggle);
+                    }
+                    else
+                    {
+                        var (ok, msg) = AdvancedTweaksService.ApplyAdvancedTweak(captured.Id, false, _settings, _gameMode.IsActive);
+                        if (!ok) toggle.IsChecked = captured.IsApplied;
+                        else captured.IsApplied = false;
+                        _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
+                    }
+                };
+                Grid.SetColumn(toggle, 1);
+                grid.Children.Add(toggle);
+            }
+
+            card.Child = grid;
+            AdvancedTweaksListPanel.Children.Add(card);
+        }
+    }
+
+    private static Border CreateSmallBadge(string text, SolidColorBrush fg)
+    {
+        return new Border
+        {
+            Background = BadgeBgBrush,
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(4, 0, 4, 0),
+            Margin = new Thickness(0, 0, 4, 1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = text,
+                Foreground = fg,
+                FontSize = 8.2,
+                FontWeight = FontWeights.SemiBold
+            }
+        };
+    }
+
+    private void ShowAdvancedWarningModal(AdvancedTweakItem item, CheckBox? sourceToggle)
+    {
+        _pendingAdvancedTweak = item;
+        _pendingAdvancedToggle = sourceToggle;
+
+        AdvModalTitleText.Text = item.Title;
+        var flags = new List<string> { "100% reversível" };
+        if (item.RequiresAdmin) flags.Add("Requer Modo Admin");
+        if (item.RequiresReboot) flags.Add("Requer reiniciar o PC");
+        AdvModalBadgesText.Text = string.Join("  •  ", flags);
+
+        AdvModalWhatText.Text = item.WhatItDoes;
+        AdvModalBenefitsText.Text = item.Benefits;
+        AdvModalDrawbacksText.Text = item.Drawbacks;
+        AdvModalConfirmBtn.Content = item.IsActionOnly ? "Entendi, executar" : "Entendi, ativar";
+
+        AdvancedWarningOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void AdvModalCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        CloseAdvancedWarningModal();
+    }
+
+    private async void AdvModalConfirmBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var item = _pendingAdvancedTweak;
+        var toggle = _pendingAdvancedToggle;
+        CloseAdvancedWarningModal();
+        if (item == null) return;
+
+        var (ok, msg) = await Task.Run(() =>
+            AdvancedTweaksService.ApplyAdvancedTweak(item.Id, true, _settings, _gameMode.IsActive));
+
+        if (!item.IsActionOnly)
+        {
+            item.IsApplied = ok;
+            if (toggle != null) toggle.IsChecked = ok;
+        }
+        else
+        {
+            UpdateHealthUi();
+        }
+
+        _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
+    }
+
+    private void CloseAdvancedWarningModal()
+    {
+        AdvancedWarningOverlay.Visibility = Visibility.Collapsed;
+        _pendingAdvancedTweak = null;
+        _pendingAdvancedToggle = null;
     }
 
     private async void FlushDnsBtn_Click(object sender, RoutedEventArgs e)
@@ -1327,7 +1524,8 @@ public partial class MainWindow : Window
 
         if (e.Key == Key.Escape)
         {
-            if (_settingsOpen) BackToMainBtn_Click(this, new RoutedEventArgs());
+            if (AdvancedWarningOverlay.Visibility == Visibility.Visible) CloseAdvancedWarningModal();
+            else if (_settingsOpen) BackToMainBtn_Click(this, new RoutedEventArgs());
             else HideFlyout();
             e.Handled = true;
         }
@@ -1435,6 +1633,7 @@ public partial class MainWindow : Window
         {
             SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             if (_gameMode.IsActive) _gameMode.Deactivate();
+            AdvancedTweaksService.DisableHighPrecisionTimer();
             _settings.SaveSettings();
             _hotkey.Dispose();
             _tray.Dispose();

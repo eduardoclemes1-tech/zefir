@@ -462,12 +462,48 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Button Content="Restaurar todos os ajustes para o padrão do Windows"
+                                <Button Content="Restaurar ajustes padrão do Windows"
                                         Style="{StaticResource PillButtonStyle}"
                                         Background="#26FFFFFF"
                                         Foreground="#D4D0E6"
                                         Height="28"
+                                        Margin="0,0,0,10"
                                         Click="RestoreDefaultsBtn_Click"/>
+
+                                <!-- Modo Avançado (Usuários Experientes) -->
+                                <Border Background="#7C1E1722" BorderBrush="#66F59E0B" BorderThickness="1" CornerRadius="3" Padding="10,9" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#FBBF24" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBlock Text="Modo Avançado (Power User)"
+                                                           Foreground="#FDE68A"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Button x:Name="ToggleAdvancedSectionBtn"
+                                                    Grid.Column="1"
+                                                    Content="Expandir"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="10"
+                                                    Padding="8,2"
+                                                    Click="ToggleAdvancedSectionBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock Text="Opções opcionais de alto impacto para usuários experientes. Cada opção exibe aviso detalhado de benefícios e malefícios antes de ativar."
+                                                   Foreground="#B8B0C8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"/>
+
+                                        <StackPanel x:Name="AdvancedTweaksListPanel" Visibility="Collapsed" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -663,6 +699,80 @@
                         <Button Grid.Column="1" Content="Atualizações" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="CheckUpdatesBtn_Click"/>
                         <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" Foreground="#A8A4B8" Click="QuitBtn_Click"/>
                     </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ==================== OVERLAY DE AVISO: OPÇÃO AVANÇADA ==================== -->
+            <Grid x:Name="AdvancedWarningOverlay"
+                  Visibility="Collapsed"
+                  Background="#D90D0B14">
+                <Border Background="#F5181524"
+                        BorderBrush="#AAF59E0B"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Margin="14"
+                        Padding="14,12"
+                        VerticalAlignment="Center">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#FBBF24" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                            <TextBlock Text="Aviso de Opção Avançada"
+                                       Foreground="#FDE68A"
+                                       FontFamily="Segoe UI"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="AdvModalTitleText"
+                                   Text="Título da opção"
+                                   Foreground="#F4F4F8"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,4"/>
+
+                        <TextBlock x:Name="AdvModalBadgesText"
+                                   Text="100% reversível"
+                                   Foreground="#FBBF24"
+                                   FontFamily="Segoe UI"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,8"/>
+
+                        <ScrollViewer MaxHeight="290" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="O que faz:" Foreground="#DCD8EE" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                <TextBlock x:Name="AdvModalWhatText" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                                <TextBlock Text="Benefícios reais:" Foreground="#34D399" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                <TextBlock x:Name="AdvModalBenefitsText" Foreground="#D1FAE5" FontFamily="Segoe UI" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                                <TextBlock Text="Malefícios e atenção:" Foreground="#FBBF24" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                <TextBlock x:Name="AdvModalDrawbacksText" Foreground="#FEF3C7" FontFamily="Segoe UI" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <UniformGrid Columns="2">
+                            <Button x:Name="AdvModalCancelBtn"
+                                    Content="Cancelar"
+                                    Style="{StaticResource PillButtonStyle}"
+                                    Background="#2AFFFFFF"
+                                    Height="30"
+                                    Margin="0,0,5,0"
+                                    Click="AdvModalCancelBtn_Click"/>
+                            <Button x:Name="AdvModalConfirmBtn"
+                                    Content="Entendi, ativar"
+                                    Style="{StaticResource PillButtonStyle}"
+                                    Background="#D97706"
+                                    Foreground="#FFFFFF"
+                                    FontWeight="SemiBold"
+                                    Height="30"
+                                    Margin="5,0,0,0"
+                                    Click="AdvModalConfirmBtn_Click"/>
+                        </UniformGrid>
+                    </StackPanel>
                 </Border>
             </Grid>
         </Grid>

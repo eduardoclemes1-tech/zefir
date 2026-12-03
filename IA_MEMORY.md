@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco Acrylic real (`SetWindowCompositionAttribute`), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases.
-- **Versão atual:** `v1.2.0` (tag `v1.2.0`)
+- **Versão atual:** `v1.3.0` (tag `v1.3.0`)
 
 ## 2. Arquitetura (`ZefirWpf/`)
 - `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), handler global de erros, versão do app (`AppVersion`).
@@ -21,7 +21,8 @@
   - `GameModeService.cs` — Modo Game/Turbo (plano de energia Alto Desempenho reversível, prioridade `AboveNormal` segura para jogos, encerramento seguro de apps em segundo plano).
   - `CleanerService.cs` — Limpeza inteligente (`%TEMP%` com proteção 24h, `Windows\Temp`, Shaders de GPU, cache de navegadores/Electron sem apagar senhas/cookies, logs, Windows Update, Lixeira) com agendamento automático.
   - `StartupService.cs` — Gerenciador de inicialização nativo via `StartupApproved` com proteção de itens críticos de boot.
-  - `TweaksService.cs` — Ajustes reversíveis do Windows (Xbox Game DVR, Modo de Jogo, aceleração do mouse, Modo Visual Leve, telemetria/background apps) + Flush DNS / Cloudflare / Google / Automático com filtro de VPN.
+  - `TweaksService.cs` — Ajustes reversíveis do Windows (Xbox Game DVR, Modo de Jogo, aceleração do mouse, TCP NoDelay, Modo Visual Leve sem quebrar Acrylic, telemetria/background apps) + Flush DNS / Cloudflare / Google / Automático com filtro de VPN + Teste de Ping.
+  - `AdvancedTweaksService.cs` — Modo Avançado (Power User) opcional com modal obrigatório de benefícios/malefícios: HVCI/VBS, HAGS, MPO, Core Parking (`CPMINCORES`), Fast Startup, Timer 0,5 ms no Modo Game (`NtSetTimerResolution`) e Purga sob demanda de Standby Memory (`NtSetSystemInformation`).
   - `SystemHealthService.cs` — Telemetria de RAM/Disco e `EmptyWorkingSet` protegido.
   - `SettingsService.cs` — Persistência e migração de configurações em `%APPDATA%\Zefir`.
   - `WindowsThemeService.cs` — Cor de destaque do Windows, Acrylic, autostart e área útil.
@@ -43,6 +44,7 @@
 - **`v1.1.0`** (2026-11-28): Proteção de DWM/GPU/anti-cheat no `EmptyWorkingSet`, bloqueio de limpeza de shaders durante jogos e prioridade segura `AboveNormal`.
 - **`v1.1.1`** (2026-11-28): Deep system hardening (migração de settings, guarda FSE no OSD, skip de cache de apps ativos, filtro de VPN no DNS, proteção de boot).
 - **`v1.2.0`** (2026-12-03): Blindagem total para jogos e performance nativa — remoção definitiva de `gpu_shaders` e `Prefetch`; API nativa `powrprof.dll` com desbloqueio automático do Desempenho Máximo (zero `powercfg.exe`); polling ultraleve via `CreateToolhelp32Snapshot`; detecção universal de jogos Direct3D em tela cheia (`SHQueryUserNotificationState`); pausa de auto-clean/scans em tela cheia; `OptimizeRam` seguro (não roda em jogos nem com RAM < 75%); restauração de prioridade ao desativar Modo Game e detecção de anti-cheats de kernel; fechamento gentil de apps de nuvem; tweak `TCPNoDelay` (Nagle) + teste de ping na aba Rede; `light_visual_mode` preservando Acrylic + `RestoreAllDefaults` corrigido; indicador de Uptime real do Windows; listas editáveis de jogos e apps direto na UI; proteção ampliada de boot.
+- **`v1.3.0`** (2026-12-03): Modo Avançado (Power User) 100% opcional com modal de aviso transparente (o que faz + benefícios reais + malefícios/riscos + reversibilidade) antes de ativar qualquer opção: HVCI/VBS, HAGS, MPO, Core Parking (`powrprof` `CPMINCORES`), Fast Startup, Timer de Alta Precisão 0,5 ms exclusivo do Modo Game (`NtSetTimerResolution`) e Purga sob demanda de Memória Standby (`NtSetSystemInformation`).
 
 ## 5. Sessão Atual (2026-12-03)
-- Auditoria completa executada e pacote `v1.2.0` implementado, testado no GitHub Actions e publicado.
+- Auditoria completa, `v1.2.0` e `v1.3.0` (Modo Avançado com avisos educativos) implementados, compilados no GitHub Actions e publicados.

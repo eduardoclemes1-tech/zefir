@@ -28,6 +28,7 @@ public class UserSettings
     public bool DetectFullscreenGamesAutomatically { get; set; } = true;
     public bool GameModeCloseBloatApps { get; set; } = true;
     public bool GameModeBoostPriority { get; set; } = false;
+    public bool AdvancedHighPrecisionTimer { get; set; } = false;
     public string SavedPreviousPowerPlanGuid { get; set; } = "";
     public string UltimatePerformancePlanGuid { get; set; } = "";
 

@@ -67,6 +67,21 @@ public sealed class TweakItem
     public bool IsApplied { get; set; }
 }
 
+public sealed class AdvancedTweakItem
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public required string ShortDescription { get; init; }
+    public required string ImpactTag { get; init; }
+    public bool RequiresAdmin { get; init; }
+    public bool RequiresReboot { get; init; }
+    public bool IsActionOnly { get; init; }
+    public required string WhatItDoes { get; init; }
+    public required string Benefits { get; init; }
+    public required string Drawbacks { get; init; }
+    public bool IsApplied { get; set; }
+}
+
 public sealed class GameModeResult
 {
     public bool Activated { get; init; }
