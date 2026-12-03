@@ -2,6 +2,13 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.0.2] — 2026-12-03
+- **Fix DWM 144Hz–240Hz / Windows 11:** substituído `ACCENT_ENABLE_ACRYLICBLURBEHIND (4)` por `ACCENT_ENABLE_BLURBEHIND (3)` e removida reaplicação redundante no `ShowFlyout`, eliminando travamentos de tela/cursor causados por stall no DWM.
+- **Monitor em segundo plano blindado:** trava de reentrância no `_bgMonitorTimer` (8 s), eliminação da varredura pesada de disco no boot minimizado (`--minimized`) e checagem de tela cheia apenas quando o agendamento de limpeza vence.
+- **Zero atrito com anti-cheats:** `GetForegroundProcessName()` migrado para `QueryFullProcessImageName` / `CreateToolhelp32Snapshot` sem alocar `System.Diagnostics.Process`.
+- **Caixa-Preta Forense mais leve:** troca de `GetHealthSnapshot()` (`DriveInfo`) por `GetRamSnapshot()` puro em memória, intervalo de 3 s e `FindTopNonGameCulprit()` fora do lock com cooldown de 60 s.
+- **Aba Windows instantânea:** `LoadAdvancedTweaks` agora roda assincronamente sob demanda com cache da busca PCI da GPU.
+
 ## [2.0.1] — 2026-12-03
 - **UX do Modo Avançado:** filtros rápidos por categoria (`Todos`, `Jogos & HW`, `Políticas GPO`, `Manutenção`).
 - **System Tray:** novo submenu **Cenários do PC** (`Normal`, `Competitivo`, `Streamer`, `Foco / Trabalho`, `Silencioso`) direto no clique direito da bandeja.

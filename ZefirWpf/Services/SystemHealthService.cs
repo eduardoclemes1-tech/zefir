@@ -140,6 +140,10 @@ public static class SystemHealthService
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
 
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(
+        IntPtr hProcess, uint dwFlags, System.Text.StringBuilder lpExeName, ref uint lpdwSize);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
@@ -291,13 +295,79 @@ public static class SystemHealthService
         {
             uint pid = GetForegroundPid();
             if (pid <= 4) return null;
-            using var p = Process.GetProcessById((int)pid);
-            return p.ProcessName;
+
+            // Fast-path leve via PROCESS_QUERY_LIMITED_INFORMATION (sem alocar System.Diagnostics.Process)
+            IntPtr hProc = OpenProcess(ProcessQueryLimitedInfo, false, (int)pid);
+            if (hProc != IntPtr.Zero)
+            {
+                try
+                {
+                    var sb = new System.Text.StringBuilder(512);
+                    uint size = (uint)sb.Capacity;
+                    if (QueryFullProcessImageName(hProc, 0, sb, ref size) && size > 0)
+                    {
+                        return Path.GetFileNameWithoutExtension(sb.ToString());
+                    }
+                }
+                finally
+                {
+                    CloseHandle(hProc);
+                }
+            }
+
+            // Fallback zero-handle via CreateToolhelp32Snapshot para processos protegidos por anti-cheat (Vanguard/EAC)
+            IntPtr snap = CreateToolhelp32Snapshot(Th32CsSnapProcess, 0);
+            if (snap != IntPtr.Zero && snap != new IntPtr(-1))
+            {
+                try
+                {
+                    var entry = new ProcessEntry32W { dwSize = (uint)Marshal.SizeOf<ProcessEntry32W>() };
+                    if (Process32FirstW(snap, ref entry))
+                    {
+                        do
+                        {
+                            if (entry.th32ProcessID == pid && !string.IsNullOrWhiteSpace(entry.szExeFile))
+                            {
+                                return entry.szExeFile.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                                    ? entry.szExeFile[..^4]
+                                    : entry.szExeFile;
+                            }
+                        } while (Process32NextW(snap, ref entry));
+                    }
+                }
+                finally
+                {
+                    CloseHandle(snap);
+                }
+            }
+
+            return null;
         }
         catch
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Leitura instantânea apenas de RAM (GlobalMemoryStatusEx — zero acesso a disco / DriveInfo).
+    /// Ideal para telemetria contínua durante partidas (Caixa-Preta Forense).
+    /// </summary>
+    public static (int RamUsedPercent, double RamUsedGb, double RamTotalGb) GetRamSnapshot()
+    {
+        try
+        {
+            var mem = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+            if (GlobalMemoryStatusEx(ref mem) && mem.ullTotalPhys > 0)
+            {
+                double totalGb = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+                double availGb = mem.ullAvailPhys / (1024.0 * 1024.0 * 1024.0);
+                double usedGb = Math.Max(0, totalGb - availGb);
+                return ((int)mem.dwMemoryLoad, usedGb, totalGb);
+            }
+        }
+        catch { }
+        return (0, 0, 0);
     }
 
     public static SystemHealthInfo GetHealthSnapshot()

@@ -584,8 +584,14 @@ public static class AdvancedTweaksService
         }
     }
 
+    private static (string SubKeyPath, string FriendlyName)? _cachedPrimaryGpu;
+    private static bool _primaryGpuResolved;
+
     private static (string SubKeyPath, string FriendlyName)? FindPrimaryGpuRegistryPath()
     {
+        if (_primaryGpuResolved) return _cachedPrimaryGpu;
+        _primaryGpuResolved = true;
+
         try
         {
             using var pciRoot = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI", false);
@@ -620,13 +626,17 @@ public static class AdvancedTweaksService
                                        name.Contains("Arc", StringComparison.OrdinalIgnoreCase);
 
                     if (isDedicated)
-                        return (subPath, name);
+                    {
+                        _cachedPrimaryGpu = (subPath, name);
+                        return _cachedPrimaryGpu;
+                    }
 
                     fallback ??= (subPath, name);
                 }
             }
 
-            return fallback;
+            _cachedPrimaryGpu = fallback;
+            return _cachedPrimaryGpu;
         }
         catch
         {

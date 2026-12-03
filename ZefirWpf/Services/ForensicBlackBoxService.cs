@@ -107,7 +107,7 @@ public sealed class ForensicBlackBoxService
         {
             try
             {
-                await Task.Delay(2000, token);
+                await Task.Delay(3000, token);
             }
             catch (OperationCanceledException)
             {
@@ -130,51 +130,76 @@ public sealed class ForensicBlackBoxService
                 if (dTotal > 0)
                 {
                     int cpuPct = (int)Math.Clamp(Math.Round((1.0 - (double)dIdle / dTotal) * 100.0), 0, 100);
+                    bool shouldRecordCpu = false;
                     lock (_sync)
                     {
                         if (cpuPct > _peakCpu) _peakCpu = cpuPct;
-                        if (cpuPct >= 93 && (DateTime.UtcNow - lastCpuEventUtc).TotalSeconds >= 25 && _events.Count < 12)
+                        if (cpuPct >= 93 && (DateTime.UtcNow - lastCpuEventUtc).TotalSeconds >= 60 && _events.Count < 12)
                         {
                             lastCpuEventUtc = DateTime.UtcNow;
-                            string? culprit = FindTopNonGameCulprit();
-                            _events.Add(new ForensicEvent
+                            shouldRecordCpu = true;
+                        }
+                    }
+
+                    if (shouldRecordCpu)
+                    {
+                        // Executa fora do lock para nunca travar StopSession/UI
+                        string? culprit = FindTopNonGameCulprit();
+                        lock (_sync)
+                        {
+                            if (_events.Count < 12)
                             {
-                                TimeLabel = DateTime.Now.ToString("HH:mm:ss"),
-                                Kind = "CPU",
-                                Detail = string.IsNullOrEmpty(culprit)
-                                    ? $"Pico de CPU global em {cpuPct}%."
-                                    : $"CPU em {cpuPct}% — maior processo de fundo ativo: {culprit}.",
-                                CulpritProcess = culprit
-                            });
+                                _events.Add(new ForensicEvent
+                                {
+                                    TimeLabel = DateTime.Now.ToString("HH:mm:ss"),
+                                    Kind = "CPU",
+                                    Detail = string.IsNullOrEmpty(culprit)
+                                        ? $"Pico de CPU global em {cpuPct}%."
+                                        : $"CPU em {cpuPct}% — maior processo de fundo ativo: {culprit}.",
+                                    CulpritProcess = culprit
+                                });
+                            }
                         }
                     }
                 }
             }
 
-            // 2. RAM global livre (GlobalMemoryStatusEx — zero handle em jogos!)
-            var h = SystemHealthService.GetHealthSnapshot();
-            double freeRamGb = Math.Max(0, h.RamTotalGb - h.RamUsedGb);
+            // 2. RAM global livre (GlobalMemoryStatusEx — zero DriveInfo / zero I/O de disco!)
+            var (ramUsedPct, ramUsedGb, ramTotalGb) = SystemHealthService.GetRamSnapshot();
+            double freeRamGb = Math.Max(0, ramTotalGb - ramUsedGb);
+            bool shouldRecordRam = false;
             lock (_sync)
             {
-                if (freeRamGb < _minFreeRamGb) _minFreeRamGb = freeRamGb;
-                if (h.RamUsedPercent >= 90 && (DateTime.UtcNow - lastRamEventUtc).TotalSeconds >= 30 && _events.Count < 12)
+                if (ramTotalGb > 0 && freeRamGb < _minFreeRamGb) _minFreeRamGb = freeRamGb;
+                if (ramUsedPct >= 90 && (DateTime.UtcNow - lastRamEventUtc).TotalSeconds >= 60 && _events.Count < 12)
                 {
                     lastRamEventUtc = DateTime.UtcNow;
-                    string? culprit = FindTopNonGameCulprit();
-                    _events.Add(new ForensicEvent
+                    shouldRecordRam = true;
+                }
+            }
+
+            if (shouldRecordRam)
+            {
+                string? culprit = FindTopNonGameCulprit();
+                lock (_sync)
+                {
+                    if (_events.Count < 12)
                     {
-                        TimeLabel = DateTime.Now.ToString("HH:mm:ss"),
-                        Kind = "RAM",
-                        Detail = string.IsNullOrEmpty(culprit)
-                            ? $"Memória crítica ({h.RamUsedPercent}% usada • {freeRamGb:0.1} GB livres)."
-                            : $"Memória crítica ({h.RamUsedPercent}%) — maior app de fundo: {culprit}.",
-                        CulpritProcess = culprit
-                    });
+                        _events.Add(new ForensicEvent
+                        {
+                            TimeLabel = DateTime.Now.ToString("HH:mm:ss"),
+                            Kind = "RAM",
+                            Detail = string.IsNullOrEmpty(culprit)
+                                ? $"Memória crítica ({ramUsedPct}% usada • {freeRamGb:0.1} GB livres)."
+                                : $"Memória crítica ({ramUsedPct}%) — maior app de fundo: {culprit}.",
+                            CulpritProcess = culprit
+                        });
+                    }
                 }
             }
 
             // 3. Ping externo leve a cada 6 segundos (1 pacote ICMP para 1.1.1.1)
-            if (tick % 3 == 0)
+            if (tick % 2 == 0)
             {
                 try
                 {

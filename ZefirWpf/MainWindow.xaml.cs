@@ -67,6 +67,8 @@ public partial class MainWindow : Window
     private bool _pinnedWindow;
     private bool _isScanning;
     private bool _isCleaning;
+    private bool _hasScannedOnce;
+    private int _bgTickRunning;
     private int _recordingHotkeyId;
     private int _detectedGameTicks;
     private UpdateInfo? _pendingUpdate;
@@ -117,7 +119,7 @@ public partial class MainWindow : Window
         _healthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _healthTimer.Tick += (_, _) => UpdateHealthUi();
 
-        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
         _bgMonitorTimer.Tick += async (_, _) => await RunBackgroundMonitorTickAsync();
         _bgMonitorTimer.Start();
 
@@ -142,7 +144,10 @@ public partial class MainWindow : Window
         UpdateHealthUi();
         UpdateGameModeUi();
         UpdateTotalFreedFooter();
-        _ = RefreshScanAsync();
+        if (!startMinimized)
+        {
+            _ = RefreshScanAsync();
+        }
 
         // Limpeza automática ao ligar (se configurada), checagem de Guardião de Setup e updates
         _ = Task.Run(async () =>
@@ -342,7 +347,6 @@ public partial class MainWindow : Window
         _isVisible = true;
         Show();
         Activate();
-        WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
 
         double targetAlpha = Math.Clamp(_settings.Settings.Alpha, 0.45, 1.0);
         if (_settings.Settings.Animations)
@@ -404,68 +408,82 @@ public partial class MainWindow : Window
 
     private async Task RunBackgroundMonitorTickAsync()
     {
-        string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
+        if (System.Threading.Interlocked.CompareExchange(ref _bgTickRunning, 1, 0) != 0)
+            return;
 
-        // 1. Detecção automática de jogos para Modo Game (aguarda 2 ciclos = ~12s para o jogo/DirectX/anti-cheat estabilizarem)
-        if (_settings.Settings.AutoGameModeDetect)
+        try
         {
-            if (runningGame != null && !_gameMode.IsActive)
+            string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
+
+            // 1. Detecção automática de jogos para Modo Game (aguarda 2 ciclos = ~16s para o jogo/DirectX/anti-cheat estabilizarem)
+            if (_settings.Settings.AutoGameModeDetect)
             {
-                _detectedGameTicks++;
-                if (_detectedGameTicks >= 2)
+                if (runningGame != null && !_gameMode.IsActive)
                 {
-                    var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
-                    if (_settings.Settings.EnableForensicBlackBox)
-                        _forensics.StartSession(runningGame, _settings.Settings.WatchedGameProcesses);
-                    UpdateGameModeUi();
-                    string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
-                        ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
-                        : "";
-                    _osd.ShowMessage("\uE7FC", $"Modo Game ON ({runningGame}){ramInfo}", suppressInFullscreen: true);
+                    _detectedGameTicks++;
+                    if (_detectedGameTicks >= 2)
+                    {
+                        var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
+                        if (_settings.Settings.EnableForensicBlackBox)
+                            _forensics.StartSession(runningGame, _settings.Settings.WatchedGameProcesses);
+                        UpdateGameModeUi();
+                        string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
+                            ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
+                            : "";
+                        _osd.ShowMessage("\uE7FC", $"Modo Game ON ({runningGame}){ramInfo}", suppressInFullscreen: true);
+                    }
+                }
+                else if (runningGame == null)
+                {
+                    _detectedGameTicks = 0;
+                    if (_gameMode.IsActive && _gameMode.ActivatedAutomatically)
+                    {
+                        var report = _forensics.StopSession(saveReport: true);
+                        await Task.Run(() => _gameMode.Deactivate());
+                        UpdateGameModeUi();
+                        if (report != null) ShowPostMatchReport(report);
+                        _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado", suppressInFullscreen: true);
+                    }
                 }
             }
-            else if (runningGame == null)
+            else
             {
                 _detectedGameTicks = 0;
-                if (_gameMode.IsActive && _gameMode.ActivatedAutomatically)
+            }
+
+            // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo ou tela cheia ativa)
+            if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive && runningGame == null)
+            {
+                bool anyFullscreen = await Task.Run(SystemHealthService.IsAnyFullscreenOrD3DGameActive);
+                if (!anyFullscreen)
                 {
-                    var report = _forensics.StopSession(saveReport: true);
-                    await Task.Run(() => _gameMode.Deactivate());
-                    UpdateGameModeUi();
-                    if (report != null) ShowPostMatchReport(report);
-                    _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado", suppressInFullscreen: true);
+                    _lastAutoCleanCheckUtc = DateTime.UtcNow;
+                    string mode = _settings.Settings.AutoCleanMode;
+
+                    if (mode.Equals("daily", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if ((DateTime.UtcNow - _settings.Settings.LastAutoCleanUtc).TotalHours >= 24)
+                        {
+                            await RunCleanAsync(silentOsd: true);
+                        }
+                    }
+                    else if (mode.Equals("threshold", StringComparison.OrdinalIgnoreCase))
+                    {
+                        long thresholdBytes = _settings.Settings.AutoCleanThresholdMb * 1024L * 1024L;
+                        await Task.Run(() => _cleaner.ScanAll(_categories, _settings.Settings.ProtectRecentTemp24h));
+                        _hasScannedOnce = true;
+                        long selectedBytes = _categories.Where(c => c.IsEnabled).Sum(c => c.ScannedBytes);
+                        if (selectedBytes >= thresholdBytes)
+                        {
+                            await RunCleanAsync(silentOsd: true);
+                        }
+                    }
                 }
             }
         }
-        else
+        finally
         {
-            _detectedGameTicks = 0;
-        }
-
-        // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo ou tela cheia ativa)
-        bool anyFullscreen = runningGame != null || await Task.Run(SystemHealthService.IsAnyFullscreenOrD3DGameActive);
-        if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive && !anyFullscreen)
-        {
-            _lastAutoCleanCheckUtc = DateTime.UtcNow;
-            string mode = _settings.Settings.AutoCleanMode;
-
-            if (mode.Equals("daily", StringComparison.OrdinalIgnoreCase))
-            {
-                if ((DateTime.UtcNow - _settings.Settings.LastAutoCleanUtc).TotalHours >= 24)
-                {
-                    await RunCleanAsync(silentOsd: true);
-                }
-            }
-            else if (mode.Equals("threshold", StringComparison.OrdinalIgnoreCase))
-            {
-                long thresholdBytes = _settings.Settings.AutoCleanThresholdMb * 1024L * 1024L;
-                await Task.Run(() => _cleaner.ScanAll(_categories, _settings.Settings.ProtectRecentTemp24h));
-                long selectedBytes = _categories.Where(c => c.IsEnabled).Sum(c => c.ScannedBytes);
-                if (selectedBytes >= thresholdBytes)
-                {
-                    await RunCleanAsync(silentOsd: true);
-                }
-            }
+            System.Threading.Interlocked.Exchange(ref _bgTickRunning, 0);
         }
     }
 
@@ -491,6 +509,7 @@ public partial class MainWindow : Window
         if (tab == "clean")
         {
             RenderCategoriesList();
+            if (!_hasScannedOnce) _ = RefreshScanAsync();
         }
         else if (tab == "boot")
         {
@@ -1077,6 +1096,7 @@ public partial class MainWindow : Window
         try
         {
             await Task.Run(() => _cleaner.ScanAll(_categories, _settings.Settings.ProtectRecentTemp24h));
+            _hasScannedOnce = true;
             RenderCategoriesList();
         }
         finally
@@ -1626,7 +1646,10 @@ public partial class MainWindow : Window
             TweaksListPanel.Children.Add(card);
         }
 
-        RefreshAdvancedTweaksList();
+        if (_advancedSectionExpanded)
+        {
+            _ = RefreshAdvancedTweaksListAsync();
+        }
     }
 
     private void ToggleAdvancedSectionBtn_Click(object sender, RoutedEventArgs e)
@@ -1638,7 +1661,7 @@ public partial class MainWindow : Window
         if (_advancedSectionExpanded)
         {
             UpdateAdvancedFilterButtons();
-            RefreshAdvancedTweaksList();
+            _ = RefreshAdvancedTweaksListAsync();
         }
     }
 
@@ -1648,7 +1671,8 @@ public partial class MainWindow : Window
         {
             _advancedFilter = filter;
             UpdateAdvancedFilterButtons();
-            RefreshAdvancedTweaksList();
+            if (_advancedTweaks.Count > 0) RenderAdvancedTweaksList();
+            else _ = RefreshAdvancedTweaksListAsync();
         }
     }
 
@@ -1675,9 +1699,20 @@ public partial class MainWindow : Window
         };
     }
 
+    private async Task RefreshAdvancedTweaksListAsync()
+    {
+        var loaded = await Task.Run(() => AdvancedTweaksService.LoadAdvancedTweaks(_settings));
+        _advancedTweaks = loaded;
+        RenderAdvancedTweaksList();
+    }
+
     private void RefreshAdvancedTweaksList()
     {
-        _advancedTweaks = AdvancedTweaksService.LoadAdvancedTweaks(_settings);
+        _ = RefreshAdvancedTweaksListAsync();
+    }
+
+    private void RenderAdvancedTweaksList()
+    {
         AdvancedTweaksListPanel.Children.Clear();
         bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
 
