@@ -7,7 +7,7 @@ namespace Zefir.Services;
 
 public class UserSettings
 {
-    public int SettingsSchemaVersion { get; set; } = 2;
+    public int SettingsSchemaVersion { get; set; } = 3;
 
     public double Alpha { get; set; } = 0.94;
     public bool TransparentGlass { get; set; } = true;
@@ -25,14 +25,15 @@ public class UserSettings
     public long TotalBytesFreed { get; set; } = 0;
 
     public bool AutoGameModeDetect { get; set; } = true;
+    public bool DetectFullscreenGamesAutomatically { get; set; } = true;
     public bool GameModeCloseBloatApps { get; set; } = true;
     public bool GameModeBoostPriority { get; set; } = false;
     public string SavedPreviousPowerPlanGuid { get; set; } = "";
+    public string UltimatePerformancePlanGuid { get; set; } = "";
 
     public HashSet<string> DisabledCategories { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        "gpu_shaders",        // Desativado por padrão: só deve ser limpo com todos os jogos fechados
-        "win_update_prefetch" // Desativado por padrão: opcional (Prefetch acelera abertura de apps)
+        "win_update_cache" // Desativado por padrão: opcional (requer Admin)
     };
 
     public HashSet<string> WatchedGameProcesses { get; set; } = CreateDefaultGames();
@@ -127,6 +128,18 @@ public class SettingsService
                         }
 
                         loaded.SettingsSchemaVersion = 2;
+                        migrated = true;
+                    }
+
+                    if (loaded.SettingsSchemaVersion < 3)
+                    {
+                        // Migração v1.2.0: remove categorias antigas (gpu_shaders / prefetch)
+                        // e garante win_update_cache desativada por padrão + detecção D3D ativa.
+                        loaded.DisabledCategories.Remove("gpu_shaders");
+                        loaded.DisabledCategories.Remove("win_update_prefetch");
+                        loaded.DisabledCategories.Add("win_update_cache");
+                        loaded.DetectFullscreenGamesAutomatically = true;
+                        loaded.SettingsSchemaVersion = 3;
                         migrated = true;
                     }
 

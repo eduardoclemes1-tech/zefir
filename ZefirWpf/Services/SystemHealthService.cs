@@ -11,11 +11,15 @@ public static class SystemHealthService
 {
     private const uint ProcessSetQuota = 0x0100;
     private const uint ProcessQueryLimitedInfo = 0x1000;
+    private const uint Th32CsSnapProcess = 0x00000002;
+    private const uint MonitorDefaultToNearest = 0x00000002;
+    private const int QunsBusy = 2;
+    private const int QunsRunningD3DFullScreen = 3;
 
     /// <summary>
     /// Lista blindada de processos que NUNCA sofrem EmptyWorkingSet:
     /// compositor de vídeo (dwm), shell do Windows, drivers de GPU, áudio e anti-cheats/jogos.
-    /// Evita tela preta, travamento do DWM ou conflito com Vanguard/EAC/BattlEye.
+    /// Evita tela preta, travamento do DWM ou conflito com Vanguard/EAC/BattlEye/EA/FACEIT.
     /// </summary>
     private static readonly HashSet<string> ProtectedProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -28,32 +32,49 @@ public static class SystemHealthService
         "Taskmgr", "System", "Idle", "Registry", "Memory Compression", "SecurityHealthService",
         "SecurityHealthSystray", "MsMpEng", "NisSrv",
 
-        // Drivers de GPU (NVIDIA / AMD / Intel)
+        // Drivers de GPU (NVIDIA / AMD / Intel) e áudio
         "NVDisplay.Container", "nvcontainer", "NVIDIA Web Helper", "NVIDIA Share", "nvsphelper64",
         "RadeonSoftware", "AMDRSServ", "AMDRSSrcExt", "atiesrxx", "atieclxx", "cncmd",
         "igfxEM", "igfxHK", "igfxTray", "IntelGraphicsSoftware",
+        "NahimicService", "NahimicSvc64", "DolbyDAX2API", "RtkAudUService64",
 
         // Overlays, áudio/gravação e drivers de periféricos (evita crash/tela preta em jogos)
         "Discord", "DiscordPTB", "DiscordCanary", "obs64", "obs32", "MedalEncoder",
         "Overwolf", "OverwolfBrowser", "RTSS", "MSIAfterburner",
-        "SteelSeriesGG", "RazerCentral", "lghub_agent", "iCUE",
+        "SteelSeriesGG", "RazerCentral", "lghub_agent", "iCUE", "Mixers",
 
         // Anti-cheats de kernel, launchers e jogos populares
         "vgc", "vgtray", "RiotClientServices", "RiotClientUx", "RiotClientCrashHandler",
         "VALORANT", "VALORANT-Win64-Shipping", "LeagueClient", "LeagueClientUx", "League of Legends",
         "EasyAntiCheat", "EasyAntiCheat_EOS", "BEService", "BEDaisy",
+        "EAAntiCheat.GameService", "EAAntiCheat.GameServiceLauncher",
+        "FACEITService", "faceitclient", "mhyprot2", "HoYoKProtect",
         "FortniteClient-Win64-Shipping", "FortniteClient-Win64-Shipping_EAC_EOS", "FortniteLauncher",
         "EpicGamesLauncher", "EpicWebHelper", "steam", "steamwebhelper", "steamservice",
+        "EADesktop", "Battle.net", "upc", "UbisoftConnect", "GalaxyClient",
         "cs2", "GTA5", "dota2", "Overwatch", "RocketLeague", "RobloxPlayerBeta",
         "javaw", "eldenring", "Cyberpunk2077", "r5apex", "RainbowSix", "TslGame",
+        "cod", "ModernWarfare", "FC24", "FC25", "BF2042", "EscapeFromTarkov",
+        "RustClient", "helldivers2", "Marvel-Win64-Shipping", "bg3", "bg3_dx11", "Palworld-Win64-Shipping",
         "UnrealCEFSubProcess", "CrashReportClient"
     };
 
     private static readonly string[] ProtectedPrefixes =
     {
         "VALORANT", "Fortnite", "Riot", "Epic", "EasyAntiCheat", "BattlEye",
+        "EAAntiCheat", "FACEIT", "mhyprot", "HoYo",
         "NVIDIA", "nvcontainer", "NVDisplay", "nvsphelper",
-        "AMDRS", "Radeon", "igfx", "IntelGraphics", "Discord"
+        "AMDRS", "Radeon", "igfx", "IntelGraphics", "Discord", "Dolby", "Nahimic"
+    };
+
+    private static readonly HashSet<string> NonGameFullscreenProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "dwm", "ShellExperienceHost", "StartMenuExperienceHost", "LockApp", "SearchHost",
+        "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc",
+        "vlc", "mpv", "wmplayer", "Video.UI", "PotPlayerMini64",
+        "mstsc", "TeamViewer", "AnyDesk", "parsec", "Zoom", "Teams", "ms-teams",
+        "POWERPNT", "WINWORD", "EXCEL", "Code", "devenv", "Zefir", "Mixers",
+        "ApplicationFrameHost", "SystemSettings", "Taskmgr"
     };
 
     public static bool IsProtectedProcess(string processName)
@@ -82,6 +103,37 @@ public static class SystemHealthService
         public ulong ullAvailExtendedVirtual;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessEntry32W
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szExeFile;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int cbSize;
+        public NativeRect rcMonitor;
+        public NativeRect rcWork;
+        public uint dwFlags;
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
 
@@ -91,14 +143,162 @@ public static class SystemHealthService
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Process32FirstW(IntPtr hSnapshot, ref ProcessEntry32W lppe);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Process32NextW(IntPtr hSnapshot, ref ProcessEntry32W lppe);
+
     [DllImport("psapi.dll", SetLastError = true)]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int pquns);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
+
+    /// <summary>
+    /// Lista ultraleve de nomes de processos ativos via CreateToolhelp32Snapshot (Win32),
+    /// sem alocar centenas de objetos System.Diagnostics.Process em segundo plano.
+    /// </summary>
+    public static HashSet<string> GetRunningProcessNamesFast()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        IntPtr snap = CreateToolhelp32Snapshot(Th32CsSnapProcess, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
+        {
+            return names;
+        }
+
+        try
+        {
+            var entry = new ProcessEntry32W { dwSize = (uint)Marshal.SizeOf<ProcessEntry32W>() };
+            if (Process32FirstW(snap, ref entry))
+            {
+                do
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.szExeFile))
+                    {
+                        string procName = entry.szExeFile.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                            ? entry.szExeFile[..^4]
+                            : entry.szExeFile;
+                        names.Add(procName);
+                    }
+                } while (Process32NextW(snap, ref entry));
+            }
+        }
+        catch { }
+        finally
+        {
+            CloseHandle(snap);
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Detecta se há um jogo Direct3D em tela cheia rodando (mesmo fora da lista fixa de jogos).
+    /// Ignora navegadores, reprodutores de vídeo e ferramentas de escritório.
+    /// </summary>
+    public static bool IsD3DFullscreenGameActive(out string? foregroundProcessName)
+    {
+        foregroundProcessName = null;
+        try
+        {
+            int hr = SHQueryUserNotificationState(out int state);
+            bool isD3d = hr == 0 && state == QunsRunningD3DFullScreen;
+            if (!isD3d) return false;
+
+            string? fgName = GetForegroundProcessName();
+            if (string.IsNullOrWhiteSpace(fgName) || NonGameFullscreenProcesses.Contains(fgName))
+                return false;
+
+            foregroundProcessName = fgName;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Retorna true se houver qualquer app em tela cheia (D3D ou janela ocupando o monitor inteiro),
+    /// usado para pausar varreduras de disco, auto-clean e trim de RAM durante jogos.
+    /// </summary>
+    public static bool IsAnyFullscreenOrD3DGameActive()
+    {
+        try
+        {
+            if (SHQueryUserNotificationState(out int state) == 0 &&
+                (state == QunsRunningD3DFullScreen || state == QunsBusy))
+            {
+                return true;
+            }
+
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == GetDesktopWindow() || fg == GetShellWindow())
+                return false;
+
+            if (!GetWindowRect(fg, out NativeRect rect)) return false;
+            IntPtr mon = MonitorFromWindow(fg, MonitorDefaultToNearest);
+            if (mon == IntPtr.Zero) return false;
+
+            var mi = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfo(mon, ref mi)) return false;
+
+            bool coversMonitor = rect.Left <= mi.rcMonitor.Left &&
+                                 rect.Top <= mi.rcMonitor.Top &&
+                                 rect.Right >= mi.rcMonitor.Right &&
+                                 rect.Bottom >= mi.rcMonitor.Bottom;
+            if (!coversMonitor) return false;
+
+            string? fgName = GetForegroundProcessName();
+            return !string.IsNullOrWhiteSpace(fgName) &&
+                   !fgName.Equals("explorer", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string? GetForegroundProcessName()
+    {
+        try
+        {
+            uint pid = GetForegroundPid();
+            if (pid <= 4) return null;
+            using var p = Process.GetProcessById((int)pid);
+            return p.ProcessName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     public static SystemHealthInfo GetHealthSnapshot()
     {
@@ -140,12 +340,34 @@ public static class SystemHealthService
             RamTotalGb = totalRamGb,
             DiskFreeGb = diskFreeGb,
             DiskTotalGb = diskTotalGb,
-            DiskUsedPercent = diskUsedPct
+            DiskUsedPercent = diskUsedPct,
+            Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64)
         };
     }
 
-    public static long OptimizeRam(HashSet<string>? skipProcessNames = null)
+    public static int GetMemoryLoadPercent()
     {
+        try
+        {
+            var mem = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+            if (GlobalMemoryStatusEx(ref mem)) return (int)mem.dwMemoryLoad;
+        }
+        catch { }
+        return 0;
+    }
+
+    /// <summary>
+    /// Libera working set ocioso com blindagem total para jogos:
+    /// quando onlyIfHighMemory = true, só atua acima de 75% de uso e nunca durante tela cheia/D3D.
+    /// </summary>
+    public static long OptimizeRam(HashSet<string>? skipProcessNames = null, bool onlyIfHighMemory = false)
+    {
+        if (onlyIfHighMemory)
+        {
+            if (GetMemoryLoadPercent() < 75) return 0L;
+            if (IsAnyFullscreenOrD3DGameActive()) return 0L;
+        }
+
         ulong availBefore = GetAvailablePhysicalMemory();
         int selfPid = Environment.ProcessId;
         uint foregroundPid = GetForegroundPid();
@@ -161,6 +383,9 @@ public static class SystemHealthService
 
                 // Nunca mexe em processos sem sessão de usuário (Session 0 = serviços/drivers de sistema)
                 if (proc.SessionId == 0) continue;
+
+                // Proteção extra: nunca toca em janelas em tela cheia (ex: jogo minimizado/outro monitor fora da lista)
+                if (IsProcessWindowFullscreen(proc.MainWindowHandle)) continue;
 
                 IntPtr hProc = OpenProcess(ProcessSetQuota | ProcessQueryLimitedInfo, false, proc.Id);
                 if (hProc != IntPtr.Zero)
@@ -178,6 +403,29 @@ public static class SystemHealthService
 
         ulong availAfter = GetAvailablePhysicalMemory();
         return availAfter > availBefore ? (long)(availAfter - availBefore) : 0L;
+    }
+
+    private static bool IsProcessWindowFullscreen(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            if (!GetWindowRect(hwnd, out NativeRect rect)) return false;
+            IntPtr mon = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            if (mon == IntPtr.Zero) return false;
+
+            var mi = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfo(mon, ref mi)) return false;
+
+            return rect.Left <= mi.rcMonitor.Left &&
+                   rect.Top <= mi.rcMonitor.Top &&
+                   rect.Right >= mi.rcMonitor.Right &&
+                   rect.Bottom >= mi.rcMonitor.Bottom;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static uint GetForegroundPid()
@@ -212,5 +460,14 @@ public static class SystemHealthService
         if (mb < 1024) return $"{mb:0.#} MB";
         double gb = mb / 1024.0;
         return $"{gb:0.##} GB";
+    }
+
+    public static string FormatUptime(TimeSpan uptime)
+    {
+        if (uptime.TotalDays >= 1)
+            return $"{(int)uptime.TotalDays}d {uptime.Hours}h";
+        if (uptime.TotalHours >= 1)
+            return $"{(int)uptime.TotalHours}h {uptime.Minutes}m";
+        return $"{Math.Max(1, uptime.Minutes)}m";
     }
 }

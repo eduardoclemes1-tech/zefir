@@ -192,7 +192,7 @@
                                         </Grid>
 
                                         <TextBlock x:Name="GameModeSummaryText"
-                                                   Text="Ativa Alto Desempenho, libera RAM ociosa, fecha apps pesados de fundo e restaura tudo ao desativar."
+                                                   Text="Ativa Desempenho Máximo, fecha apps pesados de fundo e restaura tudo ao desativar — sem tocar no cache dos jogos."
                                                    Foreground="#C4C0D8"
                                                    FontFamily="Segoe UI"
                                                    FontSize="11"
@@ -251,6 +251,30 @@
                                     </Border>
                                 </UniformGrid>
 
+                                <!-- Indicador de Uptime real do Windows -->
+                                <Border Background="#661C1A28" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,7" Margin="0,0,0,10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="UptimeText"
+                                                   Text="Uptime do Windows: --"
+                                                   Foreground="#D8D4EC"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="UptimeHintText"
+                                                   Grid.Column="1"
+                                                   Text="Saudável"
+                                                   Foreground="#10B981"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+
                                 <!-- Opções rápidas do Modo Game -->
                                 <Border Background="#661C1A28" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="3" Padding="12,10">
                                     <StackPanel>
@@ -261,6 +285,7 @@
                                                    FontWeight="SemiBold"
                                                    Margin="0,0,0,8"/>
                                         <CheckBox x:Name="AutoGameDetectCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Ativar automaticamente ao abrir um jogo" Margin="0,0,0,8" Click="AutoGameDetectCheck_Click"/>
+                                        <CheckBox x:Name="DetectFullscreenGamesCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Detectar qualquer jogo em Tela Cheia (Direct3D)" Margin="0,0,0,8" Click="DetectFullscreenGamesCheck_Click"/>
                                         <CheckBox x:Name="CloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps pesados de fundo ao ativar" Margin="0,0,0,8" Click="CloseBloatCheck_Click"/>
                                         <CheckBox x:Name="BoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU do jogo ativo" Click="BoostPriorityCheck_Click"/>
                                     </StackPanel>
@@ -418,10 +443,22 @@
                                             <Button Content="Flush DNS" Style="{StaticResource PillButtonStyle}" Margin="0,0,4,0" Click="FlushDnsBtn_Click"/>
                                             <Button Content="Cloudflare 1.1.1.1" Style="{StaticResource PillButtonStyle}" Margin="4,0,0,0" Click="DnsCloudflareBtn_Click"/>
                                         </UniformGrid>
-                                        <UniformGrid Columns="2">
+                                        <UniformGrid Columns="2" Margin="0,0,0,6">
                                             <Button Content="Google 8.8.8.8" Style="{StaticResource PillButtonStyle}" Margin="0,0,4,0" Click="DnsGoogleBtn_Click"/>
                                             <Button Content="DNS Automático" Style="{StaticResource PillButtonStyle}" Margin="4,0,0,0" Click="DnsAutoBtn_Click"/>
                                         </UniformGrid>
+                                        <Button x:Name="TestPingBtn"
+                                                Content="Testar Latência (Ping)"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Height="26"
+                                                Click="TestPingBtn_Click"/>
+                                        <TextBlock x:Name="PingResultText"
+                                                   Visibility="Collapsed"
+                                                   Foreground="#C8C4DC"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.5"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
 
@@ -545,7 +582,7 @@
 
                             <!-- Atalho 3: Limpeza Rápida -->
                             <TextBlock Text="Atalho: Limpeza rápida em segundo plano" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
-                            <Grid Margin="0,0,0,8">
+                            <Grid Margin="0,0,0,14">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -555,6 +592,62 @@
                                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
                                 </Button>
                             </Grid>
+
+                            <!-- Lista customizável de Jogos Monitorados -->
+                            <TextBlock Text="Jogos monitorados (processo sem .exe)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="AddGameInput"
+                                         Grid.Column="0"
+                                         Height="26"
+                                         Padding="7,3"
+                                         Background="#26FFFFFF"
+                                         Foreground="#F4F4F8"
+                                         CaretBrush="#F4F4F8"
+                                         BorderBrush="#36FFFFFF"
+                                         BorderThickness="1"
+                                         FontFamily="Segoe UI"
+                                         FontSize="11"
+                                         VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="1"
+                                        Content="Adicionar"
+                                        Style="{StaticResource PillButtonStyle}"
+                                        Height="26"
+                                        Margin="6,0,0,0"
+                                        Click="AddWatchedGameBtn_Click"/>
+                            </Grid>
+                            <WrapPanel x:Name="WatchedGamesPanel" Margin="0,0,0,12"/>
+
+                            <!-- Lista customizável de Apps fechados no Modo Game -->
+                            <TextBlock Text="Apps fechados no Modo Game (processo sem .exe)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="AddBloatInput"
+                                         Grid.Column="0"
+                                         Height="26"
+                                         Padding="7,3"
+                                         Background="#26FFFFFF"
+                                         Foreground="#F4F4F8"
+                                         CaretBrush="#F4F4F8"
+                                         BorderBrush="#36FFFFFF"
+                                         BorderThickness="1"
+                                         FontFamily="Segoe UI"
+                                         FontSize="11"
+                                         VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="1"
+                                        Content="Adicionar"
+                                        Style="{StaticResource PillButtonStyle}"
+                                        Height="26"
+                                        Margin="6,0,0,0"
+                                        Click="AddBloatAppBtn_Click"/>
+                            </Grid>
+                            <WrapPanel x:Name="BloatAppsPanel" Margin="0,0,0,8"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>

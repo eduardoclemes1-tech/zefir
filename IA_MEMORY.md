@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco Acrylic real (`SetWindowCompositionAttribute`), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases.
-- **Versão atual:** `v1.1.1` (tag `v1.1.1`, commit `a49753c`)
+- **Versão atual:** `v1.2.0` (tag `v1.2.0`)
 
 ## 2. Arquitetura (`ZefirWpf/`)
 - `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), handler global de erros, versão do app (`AppVersion`).
@@ -30,17 +30,19 @@
 ## 3. Regras de Ouro & Hardening (NUNCA regredir!)
 1. **100% reversível e zero risco ao sistema:** todo tweak/plano de energia deve restaurar o estado original.
 2. **Proteção de processos críticos:** `EmptyWorkingSet` nunca pode tocar em DWM, drivers de GPU ou processos anti-cheat.
-3. **Proteção durante jogos:** não limpar cache de shaders de GPU enquanto houver jogo ativo; guardar OSD em Fullscreen Exclusive (FSE); usar prioridade `AboveNormal` (evitar `High`/`Realtime`).
-4. **Proteção de apps ativos na limpeza:** pular caches de navegadores/apps Electron em uso para evitar corrupção ou falhas.
-5. **Proteção de rede e boot:** filtrar interfaces de VPN ao alterar DNS; proteger entradas críticas de boot no `StartupService`.
-6. **Build & Release:** `.github/workflows/build-windows.yml` compila automaticamente `Zefir.exe` e `Zefir-Windows.zip` em `windows-latest` e publica Release ao subir tags `v*`.
+3. **NUNCA mexer em cache de jogos/GPU:** a categoria `gpu_shaders` (D3DSCache/DXCache/GLCache) foi removida definitivamente (histórico de tela preta e travamento). Também nunca limpar `Windows\Prefetch`.
+4. **Proteção durante jogos:** pausar auto-clean/scans e `EmptyWorkingSet` sempre que houver jogo listado ou qualquer app D3D/Tela Cheia ativo (`SHQueryUserNotificationState`); guardar OSD em Fullscreen Exclusive (FSE); usar prioridade `AboveNormal` apenas se nenhum anti-cheat de kernel estiver ativo, restaurando para `Normal` ao desativar.
+5. **Zero processos-filho desnecessários:** usar `powrprof.dll` nativo (nunca `powercfg.exe` em loop) e `CreateToolhelp32Snapshot` no monitor em segundo plano.
+6. **Proteção de apps ativos na limpeza:** pular caches de navegadores/apps Electron em uso tanto no Scan quanto na Limpeza.
+7. **Proteção de rede e boot:** filtrar interfaces de VPN ao alterar DNS/TCP; proteger entradas críticas de boot (anti-cheats, drivers de vídeo/áudio/periféricos) no `StartupService`.
+8. **Build & Release:** `.github/workflows/build-windows.yml` compila automaticamente `Zefir.exe` e `Zefir-Windows.zip` em `windows-latest` e publica Release ao subir tags `v*`.
 
 ## 4. Histórico de Versões
 - **`v1.0.0`** (2026-11-27): Release inicial — Modo Game, Smart Cleaner, Startup Manager, Windows Tweaks, Acrylic UI e Auto-Update.
 - **`v1.0.1`** (2026-11-28): Inicialização do `TrayService` antes do `ApplyTheme` e reabertura da janela ao abrir uma segunda instância.
 - **`v1.1.0`** (2026-11-28): Proteção de DWM/GPU/anti-cheat no `EmptyWorkingSet`, bloqueio de limpeza de shaders durante jogos e prioridade segura `AboveNormal`.
 - **`v1.1.1`** (2026-11-28): Deep system hardening (migração de settings, guarda FSE no OSD, skip de cache de apps ativos, filtro de VPN no DNS, proteção de boot).
+- **`v1.2.0`** (2026-12-03): Blindagem total para jogos e performance nativa — remoção definitiva de `gpu_shaders` e `Prefetch`; API nativa `powrprof.dll` com desbloqueio automático do Desempenho Máximo (zero `powercfg.exe`); polling ultraleve via `CreateToolhelp32Snapshot`; detecção universal de jogos Direct3D em tela cheia (`SHQueryUserNotificationState`); pausa de auto-clean/scans em tela cheia; `OptimizeRam` seguro (não roda em jogos nem com RAM < 75%); restauração de prioridade ao desativar Modo Game e detecção de anti-cheats de kernel; fechamento gentil de apps de nuvem; tweak `TCPNoDelay` (Nagle) + teste de ping na aba Rede; `light_visual_mode` preservando Acrylic + `RestoreAllDefaults` corrigido; indicador de Uptime real do Windows; listas editáveis de jogos e apps direto na UI; proteção ampliada de boot.
 
 ## 5. Sessão Atual (2026-12-03)
-- Repositório clonado e verificado em `main` (`v1.1.1`), `IA_MEMORY.md` criado e sincronizado no GitHub.
-- Aguardando próximas tarefas da sessão.
+- Auditoria completa executada e pacote `v1.2.0` implementado, testado no GitHub Actions e publicado.

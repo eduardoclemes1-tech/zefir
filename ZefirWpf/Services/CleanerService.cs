@@ -40,15 +40,6 @@ public sealed class CleanerService
         string userTemp = Path.GetTempPath();
 
         var browserCaches = CollectBrowserCacheDirs(localApp, roamingApp);
-        var gpuCaches = new List<string>
-        {
-            Path.Combine(localApp, "D3DSCache"),
-            Path.Combine(localApp, "NVIDIA", "DXCache"),
-            Path.Combine(localApp, "NVIDIA", "GLCache"),
-            Path.Combine(localApp, "AMD", "DxCache"),
-            Path.Combine(localApp, "AMD", "GLCache"),
-            Path.Combine(localApp, "Intel", "ShaderCache")
-        };
 
         var appCaches = new List<string>
         {
@@ -92,15 +83,6 @@ public sealed class CleanerService
             },
             new()
             {
-                Id = "gpu_shaders",
-                Name = "Cache de Shaders & GPU (só com jogos fechados)",
-                Description = "DirectX/NVIDIA/AMD — pulado automaticamente se houver jogo aberto",
-                Glyph = "\uE7FC",
-                RespectRecentAgeGuard = true,
-                TargetDirectories = gpuCaches
-            },
-            new()
-            {
                 Id = "app_caches",
                 Name = "Cache de Apps (Discord/Spotify/VS Code)",
                 Description = "Cache de mídia e código sem deslogar",
@@ -135,16 +117,16 @@ public sealed class CleanerService
             },
             new()
             {
-                Id = "win_update_prefetch",
-                Name = "Windows Update & Prefetch (opcional)",
-                Description = "Downloads antigos (>24h) e Prefetch — desativado por padrão",
+                Id = "win_update_cache",
+                Name = "Cache do Windows Update (opcional)",
+                Description = "Downloads antigos (>24h) do Windows Update — preserva Prefetch",
                 Glyph = "\uE895",
                 RequiresAdmin = true,
                 RespectRecentAgeGuard = true,
                 TargetDirectories = new List<string>
                 {
                     Path.Combine(winDir, "SoftwareDistribution", "Download"),
-                    Path.Combine(winDir, "Prefetch")
+                    Path.Combine(winDir, "SoftwareDistribution", "DeliveryOptimization")
                 }
             }
         };
@@ -160,6 +142,7 @@ public sealed class CleanerService
     public void ScanAll(List<CleanupCategory> categories, bool protectRecent24h)
     {
         DateTime cutoffUtc = DateTime.UtcNow.AddHours(-24);
+        HashSet<string> runningProcs = SystemHealthService.GetRunningProcessNamesFast();
 
         foreach (var cat in categories)
         {
@@ -178,10 +161,14 @@ public sealed class CleanerService
             }
 
             bool applyGuard = protectRecent24h && cat.RespectRecentAgeGuard;
+            bool protectCriticalTemp = cat.Id is "user_temp" or "win_temp";
+            bool checkAppRunning = cat.Id is "browser_cache" or "app_caches";
+
             foreach (string dir in cat.TargetDirectories)
             {
                 if (!Directory.Exists(dir)) continue;
-                var (bytes, count) = ScanDirectorySafe(dir, cat.FilePattern, applyGuard, cutoffUtc);
+                if (checkAppRunning && IsTargetAppRunning(dir, runningProcs)) continue;
+                var (bytes, count) = ScanDirectorySafe(dir, cat.FilePattern, applyGuard, cutoffUtc, protectCriticalTemp);
                 cat.ScannedBytes += bytes;
                 cat.ScannedFiles += count;
             }
@@ -191,6 +178,7 @@ public sealed class CleanerService
     private static readonly string[] ProtectedTempKeywords =
     {
         "vanguard", "riot", "epic", "fortnite", "easyanticheat", "battleye",
+        "eaanticheat", "faceit", "shader", "d3dscache", "dxcache", "glcache",
         "nvidia", "amd", "vulkan", "d3d", "directx"
     };
 
@@ -202,15 +190,10 @@ public sealed class CleanerService
     {
         var result = new CleanResult();
         DateTime cutoffUtc = DateTime.UtcNow.AddHours(-24);
-        HashSet<string> runningProcs = GetRunningProcessNames();
+        HashSet<string> runningProcs = SystemHealthService.GetRunningProcessNamesFast();
 
         foreach (var cat in categories.Where(c => c.IsEnabled))
         {
-            if (cat.Id == "gpu_shaders" && gameCurrentlyRunning)
-            {
-                onProgress?.Invoke("Pulando Shaders GPU (jogo em execução)...");
-                continue;
-            }
             onProgress?.Invoke($"Limpando {cat.Name}...");
             bool touched = false;
 
@@ -272,22 +255,6 @@ public sealed class CleanerService
         return result;
     }
 
-    private static HashSet<string> GetRunningProcessNames()
-    {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            foreach (var p in Process.GetProcesses())
-            {
-                try { set.Add(p.ProcessName); }
-                catch { }
-                finally { p.Dispose(); }
-            }
-        }
-        catch { }
-        return set;
-    }
-
     private static bool IsTargetAppRunning(string dirPath, HashSet<string> running)
     {
         if (dirPath.Contains(@"\Google\Chrome\", StringComparison.OrdinalIgnoreCase))
@@ -321,7 +288,8 @@ public sealed class CleanerService
         return false;
     }
 
-    private static (long Bytes, int Count) ScanDirectorySafe(string root, string pattern, bool applyGuard, DateTime cutoffUtc)
+    private static (long Bytes, int Count) ScanDirectorySafe(
+        string root, string pattern, bool applyGuard, DateTime cutoffUtc, bool protectCriticalTempNames = false)
     {
         long bytes = 0;
         int count = 0;
@@ -337,6 +305,8 @@ public sealed class CleanerService
                 {
                     try
                     {
+                        if (protectCriticalTempNames && HasProtectedTempKeyword(Path.GetFileName(file)))
+                            continue;
                         var fi = new FileInfo(file);
                         if (applyGuard && fi.LastWriteTimeUtc > cutoffUtc) continue;
                         bytes += fi.Length;
@@ -351,6 +321,7 @@ public sealed class CleanerService
                     {
                         var di = new DirectoryInfo(sub);
                         if (di.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                        if (protectCriticalTempNames && HasProtectedTempKeyword(di.Name)) continue;
                         stack.Push(sub);
                     }
                     catch { }

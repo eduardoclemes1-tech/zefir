@@ -139,7 +139,7 @@ public partial class MainWindow : Window
             if (_settings.Settings.AutoCleanMode.Equals("startup", StringComparison.OrdinalIgnoreCase))
             {
                 await Task.Delay(3000);
-                if (_gameMode.FindRunningWatchedGame() == null)
+                if (_gameMode.FindRunningWatchedGame() == null && !SystemHealthService.IsAnyFullscreenOrD3DGameActive())
                 {
                     await Dispatcher.InvokeAsync(() => _ = RunCleanAsync(silentOsd: true));
                 }
@@ -209,11 +209,13 @@ public partial class MainWindow : Window
         PinWindowCheck.IsChecked = _pinnedWindow;
 
         AutoGameDetectCheck.IsChecked = s.AutoGameModeDetect;
+        DetectFullscreenGamesCheck.IsChecked = s.DetectFullscreenGamesAutomatically;
         CloseBloatCheck.IsChecked = s.GameModeCloseBloatApps;
         BoostPriorityCheck.IsChecked = s.GameModeBoostPriority;
 
         UpdateAutoCleanButtons();
         UpdateThresholdButtons();
+        RenderProcessTagLists();
     }
 
     private void RegisterAllHotkeys()
@@ -354,8 +356,9 @@ public partial class MainWindow : Window
             _detectedGameTicks = 0;
         }
 
-        // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo aberto)
-        if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive && runningGame == null)
+        // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo ou tela cheia ativa)
+        bool anyFullscreen = runningGame != null || await Task.Run(SystemHealthService.IsAnyFullscreenOrD3DGameActive);
+        if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive && !anyFullscreen)
         {
             _lastAutoCleanCheckUtc = DateTime.UtcNow;
             string mode = _settings.Settings.AutoCleanMode;
@@ -438,6 +441,18 @@ public partial class MainWindow : Window
         DiskPercentText.Text = $"{h.DiskUsedPercent}%";
         DiskDetailText.Text = $"{h.DiskFreeGb:0.0} GB livres";
         DiskBarFill.Width = Math.Clamp(h.DiskUsedPercent * 1.56, 4, 156);
+
+        UptimeText.Text = $"Uptime do Windows: {SystemHealthService.FormatUptime(h.Uptime)}";
+        if (h.Uptime.TotalDays >= 3)
+        {
+            UptimeHintText.Text = "Recomendado reiniciar";
+            UptimeHintText.Foreground = AmberBrush;
+        }
+        else
+        {
+            UptimeHintText.Text = "Saudável";
+            UptimeHintText.Foreground = EmeraldBrush;
+        }
 
         if (!_gameMode.IsActive)
         {
@@ -698,7 +713,8 @@ public partial class MainWindow : Window
 
         try
         {
-            bool gameRunning = _gameMode.IsActive || await Task.Run(() => _gameMode.FindRunningWatchedGame() != null);
+            bool gameRunning = _gameMode.IsActive || await Task.Run(() =>
+                _gameMode.FindRunningWatchedGame() != null || SystemHealthService.IsAnyFullscreenOrD3DGameActive());
             var res = await Task.Run(() => _cleaner.CleanSelected(
                 _categories,
                 _settings.Settings.ProtectRecentTemp24h,
@@ -969,28 +985,52 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FlushDnsBtn_Click(object sender, RoutedEventArgs e)
+    private async void FlushDnsBtn_Click(object sender, RoutedEventArgs e)
     {
-        var (ok, msg) = TweaksService.FlushDns();
+        var (ok, msg) = await Task.Run(TweaksService.FlushDns);
         _osd.ShowMessage(ok ? "\uE774" : "\uE7BA", msg);
     }
 
-    private void DnsCloudflareBtn_Click(object sender, RoutedEventArgs e)
+    private async void DnsCloudflareBtn_Click(object sender, RoutedEventArgs e)
     {
-        var (ok, msg) = TweaksService.ApplyFastDns("cloudflare");
+        var (ok, msg) = await Task.Run(() => TweaksService.ApplyFastDns("cloudflare"));
         _osd.ShowMessage(ok ? "\uE774" : "\uE72E", msg);
     }
 
-    private void DnsGoogleBtn_Click(object sender, RoutedEventArgs e)
+    private async void DnsGoogleBtn_Click(object sender, RoutedEventArgs e)
     {
-        var (ok, msg) = TweaksService.ApplyFastDns("google");
+        var (ok, msg) = await Task.Run(() => TweaksService.ApplyFastDns("google"));
         _osd.ShowMessage(ok ? "\uE774" : "\uE72E", msg);
     }
 
-    private void DnsAutoBtn_Click(object sender, RoutedEventArgs e)
+    private async void DnsAutoBtn_Click(object sender, RoutedEventArgs e)
     {
-        var (ok, msg) = TweaksService.ApplyFastDns("auto");
+        var (ok, msg) = await Task.Run(() => TweaksService.ApplyFastDns("auto"));
         _osd.ShowMessage(ok ? "\uE774" : "\uE72E", msg);
+    }
+
+    private async void TestPingBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TestPingBtn.IsEnabled = false;
+        TestPingBtn.Content = "Testando latência...";
+        PingResultText.Visibility = Visibility.Visible;
+        PingResultText.Text = "Medindo ping...";
+
+        try
+        {
+            var results = await TweaksService.TestPingAsync();
+            var parts = results.Select(r => r.Success ? $"{r.Label}: {r.RoundtripMs} ms" : $"{r.Label}: falha");
+            PingResultText.Text = string.Join("  •  ", parts);
+        }
+        catch
+        {
+            PingResultText.Text = "Não foi possível medir a latência.";
+        }
+        finally
+        {
+            TestPingBtn.Content = "Testar Latência (Ping)";
+            TestPingBtn.IsEnabled = true;
+        }
     }
 
     private void RestoreDefaultsBtn_Click(object sender, RoutedEventArgs e)
@@ -1086,6 +1126,120 @@ public partial class MainWindow : Window
     {
         _settings.Settings.AutoGameModeDetect = AutoGameDetectCheck.IsChecked == true;
         _settings.SaveSettings();
+    }
+
+    private void DetectFullscreenGamesCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.DetectFullscreenGamesAutomatically = DetectFullscreenGamesCheck.IsChecked == true;
+        _settings.SaveSettings();
+    }
+
+    private void AddWatchedGameBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string raw = NormalizeProcessInput(AddGameInput.Text);
+        if (string.IsNullOrEmpty(raw)) return;
+
+        if (_settings.Settings.WatchedGameProcesses.Add(raw))
+        {
+            _settings.SaveSettings();
+            RenderProcessTagLists();
+            StatusText.Text = $"Jogo adicionado: {raw}";
+        }
+        AddGameInput.Clear();
+    }
+
+    private void AddBloatAppBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string raw = NormalizeProcessInput(AddBloatInput.Text);
+        if (string.IsNullOrEmpty(raw)) return;
+
+        if (SystemHealthService.IsProtectedProcess(raw))
+        {
+            StatusText.Text = $"Processo protegido: {raw}";
+            return;
+        }
+
+        if (_settings.Settings.BackgroundBloatProcesses.Add(raw))
+        {
+            _settings.SaveSettings();
+            RenderProcessTagLists();
+            StatusText.Text = $"App adicionado: {raw}";
+        }
+        AddBloatInput.Clear();
+    }
+
+    private static string NormalizeProcessInput(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return "";
+        string trimmed = input.Trim().Trim('"');
+        if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            trimmed = trimmed[..^4];
+        return trimmed.Trim();
+    }
+
+    private void RenderProcessTagLists()
+    {
+        RenderTagWrapPanel(WatchedGamesPanel, _settings.Settings.WatchedGameProcesses, item =>
+        {
+            _settings.Settings.WatchedGameProcesses.Remove(item);
+            _settings.SaveSettings();
+            RenderProcessTagLists();
+        });
+
+        RenderTagWrapPanel(BloatAppsPanel, _settings.Settings.BackgroundBloatProcesses, item =>
+        {
+            _settings.Settings.BackgroundBloatProcesses.Remove(item);
+            _settings.SaveSettings();
+            RenderProcessTagLists();
+        });
+    }
+
+    private void RenderTagWrapPanel(WrapPanel panel, HashSet<string> items, Action<string> onRemove)
+    {
+        panel.Children.Clear();
+        foreach (string item in items.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        {
+            var chip = new Border
+            {
+                Background = BadgeBgBrush,
+                BorderBrush = CreateFrozenBrush(Color.FromArgb(40, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(6, 2, 4, 2),
+                Margin = new Thickness(0, 0, 4, 4)
+            };
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new TextBlock
+            {
+                Text = item,
+                Foreground = SecondaryTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 10,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0)
+            });
+
+            var removeBtn = new Button
+            {
+                Content = "×",
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = MutedTextBrush,
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(2, 0, 2, 0),
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = $"Remover {item}"
+            };
+            string captured = item;
+            removeBtn.Click += (_, _) => onRemove(captured);
+            row.Children.Add(removeBtn);
+
+            chip.Child = row;
+            panel.Children.Add(chip);
+        }
     }
 
     private void CloseBloatCheck_Click(object sender, RoutedEventArgs e)

@@ -35,6 +35,15 @@ public sealed class SystemHealthInfo
     public double DiskFreeGb { get; init; }
     public double DiskTotalGb { get; init; }
     public int DiskUsedPercent { get; init; }
+    public System.TimeSpan Uptime { get; init; }
+}
+
+public sealed class PingTestResult
+{
+    public required string Label { get; init; }
+    public required string Host { get; init; }
+    public long RoundtripMs { get; init; }
+    public bool Success { get; init; }
 }
 
 public sealed class StartupEntry

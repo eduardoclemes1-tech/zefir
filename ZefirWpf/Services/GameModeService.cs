@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using Zefir.Models;
 
 namespace Zefir.Services;
 
 /// <summary>
-/// Modo Game / Turbo reversível: alterna plano de energia para Alto Desempenho,
-/// fecha apps pesados de fundo da lista segura, otimiza RAM e eleva prioridade de CPU do jogo ativo.
+/// Modo Game / Turbo 100% nativo e reversível:
+/// alterna plano de energia via powrprof.dll (sem powercfg.exe), desbloqueia Desempenho Máximo se ausente,
+/// fecha apps pesados de fundo com segurança e protege integralmente processos de jogos e anti-cheats.
 /// </summary>
 public sealed class GameModeService
 {
@@ -17,11 +17,36 @@ public sealed class GameModeService
     public const string UltimatePerformanceGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
     public const string BalancedGuid = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
-    private static readonly Regex GuidRegex = new(
-        @"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
-        RegexOptions.Compiled);
+    private static readonly Guid HighPerfGuidStruct = new(HighPerformanceGuid);
+    private static readonly Guid UltimatePerfGuidStruct = new(UltimatePerformanceGuid);
+    private static readonly Guid BalancedGuidStruct = new(BalancedGuid);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerSetActiveScheme(IntPtr userRootPowerKey, ref Guid schemeGuid);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadFriendlyName(
+        IntPtr rootPowerKey,
+        ref Guid schemeGuid,
+        IntPtr subGroupOfPowerSettingsGuid,
+        IntPtr powerSettingGuid,
+        IntPtr buffer,
+        ref uint bufferSize);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerDuplicateScheme(
+        IntPtr rootPowerKey,
+        ref Guid sourceSchemeGuid,
+        out IntPtr destinationSchemeGuid);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LocalFree(IntPtr hMem);
 
     private readonly SettingsService _settings;
+    private readonly List<int> _boostedProcessIds = new();
 
     public bool IsActive { get; private set; }
     public bool ActivatedAutomatically { get; private set; }
@@ -34,51 +59,139 @@ public sealed class GameModeService
 
     public string GetActivePowerPlanName()
     {
-        string output = RunPowerCfg("/getactivescheme").Output;
-        if (string.IsNullOrWhiteSpace(output)) return "Padrão";
+        if (!TryGetActivePowerPlanGuid(out Guid activeGuid))
+            return "Padrão";
 
-        int parenStart = output.IndexOf('(');
-        int parenEnd = output.LastIndexOf(')');
-        if (parenStart >= 0 && parenEnd > parenStart)
-        {
-            return output[(parenStart + 1)..parenEnd].Trim();
-        }
-        return "Equilibrado";
+        string name = ReadPowerPlanFriendlyName(activeGuid);
+        return string.IsNullOrWhiteSpace(name) ? "Equilibrado" : name;
     }
 
     public string GetActivePowerPlanGuid()
     {
-        string output = RunPowerCfg("/getactivescheme").Output;
-        var m = GuidRegex.Match(output);
-        return m.Success ? m.Groups[1].Value : "";
+        return TryGetActivePowerPlanGuid(out Guid activeGuid)
+            ? activeGuid.ToString("D")
+            : "";
     }
 
-    public bool SetPowerPlan(string guid)
+    private static bool TryGetActivePowerPlanGuid(out Guid activeGuid)
     {
-        if (string.IsNullOrWhiteSpace(guid)) return false;
-        var (exitCode, res) = RunPowerCfg($"/setactive {guid}");
-        return exitCode == 0 &&
-               !res.Contains("erro", StringComparison.OrdinalIgnoreCase) &&
-               !res.Contains("invalid", StringComparison.OrdinalIgnoreCase);
+        activeGuid = Guid.Empty;
+        IntPtr ptr = IntPtr.Zero;
+        try
+        {
+            if (PowerGetActiveScheme(IntPtr.Zero, out ptr) == 0 && ptr != IntPtr.Zero)
+            {
+                activeGuid = Marshal.PtrToStructure<Guid>(ptr);
+                return activeGuid != Guid.Empty;
+            }
+        }
+        catch { }
+        finally
+        {
+            if (ptr != IntPtr.Zero) LocalFree(ptr);
+        }
+        return false;
+    }
+
+    private static string ReadPowerPlanFriendlyName(Guid schemeGuid)
+    {
+        uint size = 0;
+        uint res = PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, ref size);
+        if (res != 0 && res != 234) // 234 = ERROR_MORE_DATA
+            return "";
+        if (size == 0 || size > 4096)
+            return "";
+
+        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (PowerReadFriendlyName(IntPtr.Zero, ref schemeGuid, IntPtr.Zero, IntPtr.Zero, buf, ref size) == 0)
+            {
+                return (Marshal.PtrToStringUni(buf) ?? "").Trim();
+            }
+        }
+        catch { }
+        finally
+        {
+            Marshal.FreeHGlobal(buf);
+        }
+        return "";
+    }
+
+    public bool SetPowerPlan(string guidText)
+    {
+        if (!Guid.TryParse(guidText, out Guid guid)) return false;
+        return SetPowerPlan(guid);
+    }
+
+    private static bool SetPowerPlan(Guid guid)
+    {
+        try
+        {
+            return PowerSetActiveScheme(IntPtr.Zero, ref guid) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool TryActivateUltimatePerformance()
+    {
+        // 1. Tenta o GUID padrão ou um GUID já duplicado anteriormente pelo Zefir
+        string savedUltimate = _settings.Settings.UltimatePerformancePlanGuid;
+        if (!string.IsNullOrWhiteSpace(savedUltimate) && SetPowerPlan(savedUltimate))
+            return true;
+
+        if (SetPowerPlan(UltimatePerfGuidStruct))
+            return true;
+
+        // 2. Desbloqueia o plano "Desempenho Máximo" via PowerDuplicateScheme (nativo do Windows)
+        IntPtr destPtr = IntPtr.Zero;
+        try
+        {
+            Guid template = UltimatePerfGuidStruct;
+            if (PowerDuplicateScheme(IntPtr.Zero, ref template, out destPtr) == 0 && destPtr != IntPtr.Zero)
+            {
+                Guid created = Marshal.PtrToStructure<Guid>(destPtr);
+                if (created != Guid.Empty && SetPowerPlan(created))
+                {
+                    _settings.Settings.UltimatePerformancePlanGuid = created.ToString("D");
+                    _settings.SaveSettings();
+                    return true;
+                }
+            }
+        }
+        catch { }
+        finally
+        {
+            if (destPtr != IntPtr.Zero) LocalFree(destPtr);
+        }
+
+        return false;
     }
 
     public GameModeResult Activate(bool automatic = false, string? detectedGame = null)
     {
         string currentGuid = GetActivePowerPlanGuid();
-        if (!string.IsNullOrEmpty(currentGuid) &&
-            !currentGuid.Equals(HighPerformanceGuid, StringComparison.OrdinalIgnoreCase) &&
-            !currentGuid.Equals(UltimatePerformanceGuid, StringComparison.OrdinalIgnoreCase))
+        string savedUltimate = _settings.Settings.UltimatePerformancePlanGuid;
+        bool alreadyPerformancePlan =
+            currentGuid.Equals(HighPerformanceGuid, StringComparison.OrdinalIgnoreCase) ||
+            currentGuid.Equals(UltimatePerformanceGuid, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(savedUltimate) && currentGuid.Equals(savedUltimate, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrEmpty(currentGuid) && !alreadyPerformancePlan)
         {
             _settings.Settings.SavedPreviousPowerPlanGuid = currentGuid;
             _settings.SaveSettings();
         }
 
         string planLabel = "Alto Desempenho";
-        if (SetPowerPlan(UltimatePerformanceGuid))
+        if (TryActivateUltimatePerformance())
         {
             planLabel = "Desempenho Máximo";
         }
-        else if (!SetPowerPlan(HighPerformanceGuid))
+        else if (!SetPowerPlan(HighPerfGuidStruct))
         {
             planLabel = GetActivePowerPlanName();
         }
@@ -95,7 +208,15 @@ public sealed class GameModeService
             TryBoostProcessPriority(boostedGame);
         }
 
-        long freedRam = SystemHealthService.OptimizeRam(_settings.Settings.WatchedGameProcesses);
+        // Nunca executa EmptyWorkingSet quando o Modo Game é ativado automaticamente ao abrir um jogo
+        // (evita page-fault stutter no carregamento). No modo manual, só atua se a RAM >= 75% e sem jogo em tela cheia.
+        long freedRam = 0;
+        if (!automatic)
+        {
+            freedRam = SystemHealthService.OptimizeRam(
+                _settings.Settings.WatchedGameProcesses,
+                onlyIfHighMemory: true);
+        }
 
         IsActive = true;
         ActivatedAutomatically = automatic;
@@ -113,11 +234,14 @@ public sealed class GameModeService
 
     public GameModeResult Deactivate()
     {
-        string restoreGuid = _settings.Settings.SavedPreviousPowerPlanGuid;
-        if (string.IsNullOrWhiteSpace(restoreGuid))
-            restoreGuid = BalancedGuid;
+        RestoreBoostedPriorities();
 
-        SetPowerPlan(restoreGuid);
+        string restoreGuid = _settings.Settings.SavedPreviousPowerPlanGuid;
+        if (string.IsNullOrWhiteSpace(restoreGuid) || !SetPowerPlan(restoreGuid))
+        {
+            SetPowerPlan(BalancedGuidStruct);
+        }
+
         string restoredName = GetActivePowerPlanName();
 
         IsActive = false;
@@ -131,26 +255,30 @@ public sealed class GameModeService
         };
     }
 
+    /// <summary>
+    /// Detecção ultraleve de jogos: primeiro checa a lista monitorada via CreateToolhelp32Snapshot;
+    /// se ativado, também detecta qualquer jogo Direct3D em tela cheia automaticamente.
+    /// </summary>
     public string? FindRunningWatchedGame()
     {
         var watched = _settings.Settings.WatchedGameProcesses;
-        if (watched == null || watched.Count == 0) return null;
-
-        foreach (var proc in Process.GetProcesses())
+        if (watched != null && watched.Count > 0)
         {
-            try
+            var running = SystemHealthService.GetRunningProcessNamesFast();
+            foreach (string game in watched)
             {
-                if (watched.Contains(proc.ProcessName))
-                {
-                    return proc.ProcessName;
-                }
-            }
-            catch { }
-            finally
-            {
-                proc.Dispose();
+                if (running.Contains(game))
+                    return game;
             }
         }
+
+        if (_settings.Settings.DetectFullscreenGamesAutomatically &&
+            SystemHealthService.IsD3DFullscreenGameActive(out string? fgGame) &&
+            !string.IsNullOrWhiteSpace(fgGame))
+        {
+            return fgGame;
+        }
+
         return null;
     }
 
@@ -159,6 +287,12 @@ public sealed class GameModeService
         "GameBarPresenceWriter", "GameBar", "WidgetService", "Widgets",
         "PhoneExperienceHost", "YourPhone", "SearchHost", "SearchApp",
         "explorer", "dwm", "ShellExperienceHost", "StartMenuExperienceHost"
+    };
+
+    // Apps de sincronização em nuvem: tenta fechar educadamente, mas nunca força Kill() para não corromper sync
+    private static readonly HashSet<string> GentleCloseOnlyProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "OneDrive", "Dropbox", "GoogleDriveFS"
     };
 
     private int CloseSafeBackgroundBloat()
@@ -178,16 +312,19 @@ public sealed class GameModeService
                 if (!bloat.Contains(name)) continue;
                 if (NeverKillShellProcesses.Contains(name) || SystemHealthService.IsProtectedProcess(name)) continue;
 
-                // Tenta fechamento educado antes de encerrar o processo
+                // Tenta fechamento educado com tempo confortável (3s) antes de encerrar
                 try
                 {
-                    if (proc.CloseMainWindow() && proc.WaitForExit(1200))
+                    if (proc.CloseMainWindow() && proc.WaitForExit(3000))
                     {
                         closed++;
                         continue;
                     }
                 }
                 catch { }
+
+                if (GentleCloseOnlyProcesses.Contains(name))
+                    continue;
 
                 if (!proc.HasExited)
                 {
@@ -204,7 +341,8 @@ public sealed class GameModeService
         return closed;
     }
 
-    // Anti-cheats de kernel (Vanguard, EAC, BattlEye): nunca alterar prioridade do processo
+    // Anti-cheats de kernel (Vanguard, EAC, BattlEye, EA AntiCheat, FACEIT, Ricochet, mhyprot):
+    // nunca alterar prioridade de jogos protegidos por anti-cheat de kernel.
     private static readonly HashSet<string> AntiCheatProtectedGames = new(StringComparer.OrdinalIgnoreCase)
     {
         "VALORANT",
@@ -214,15 +352,43 @@ public sealed class GameModeService
         "League of Legends",
         "r5apex",
         "RainbowSix",
-        "TslGame"
+        "TslGame",
+        "cod",
+        "ModernWarfare",
+        "FC24",
+        "FC25",
+        "BF2042",
+        "EscapeFromTarkov",
+        "RustClient",
+        "helldivers2",
+        "GenshinImpact",
+        "StarRail",
+        "eldenring"
     };
 
-    private static void TryBoostProcessPriority(string processName)
+    private static readonly string[] KernelAntiCheatProcesses =
+    {
+        "vgc", "EasyAntiCheat", "EasyAntiCheat_EOS", "BEService", "BEDaisy",
+        "EAAntiCheat.GameService", "FACEITService", "mhyprot2", "HoYoKProtect"
+    };
+
+    private static bool IsAnyKernelAntiCheatRunning()
+    {
+        var running = SystemHealthService.GetRunningProcessNamesFast();
+        foreach (string ac in KernelAntiCheatProcesses)
+        {
+            if (running.Contains(ac)) return true;
+        }
+        return false;
+    }
+
+    private void TryBoostProcessPriority(string processName)
     {
         if (AntiCheatProtectedGames.Contains(processName) ||
             processName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase) ||
             processName.StartsWith("Fortnite", StringComparison.OrdinalIgnoreCase) ||
-            processName.StartsWith("Riot", StringComparison.OrdinalIgnoreCase))
+            processName.StartsWith("Riot", StringComparison.OrdinalIgnoreCase) ||
+            IsAnyKernelAntiCheatRunning())
         {
             return;
         }
@@ -236,6 +402,7 @@ public sealed class GameModeService
                 {
                     // AboveNormal (nunca High) para jamais sufocar o DWM (compositor de tela) ou drivers
                     proc.PriorityClass = ProcessPriorityClass.AboveNormal;
+                    _boostedProcessIds.Add(proc.Id);
                 }
             }
             catch { }
@@ -246,26 +413,20 @@ public sealed class GameModeService
         }
     }
 
-    private static (int ExitCode, string Output) RunPowerCfg(string args)
+    private void RestoreBoostedPriorities()
     {
-        try
+        foreach (int pid in _boostedProcessIds)
         {
-            var psi = new ProcessStartInfo("powercfg.exe", args)
+            try
             {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            using var p = Process.Start(psi);
-            if (p == null) return (-1, "");
-            string output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(3000);
-            return (p.ExitCode, output);
+                using var proc = Process.GetProcessById(pid);
+                if (!proc.HasExited && proc.PriorityClass == ProcessPriorityClass.AboveNormal)
+                {
+                    proc.PriorityClass = ProcessPriorityClass.Normal;
+                }
+            }
+            catch { }
         }
-        catch
-        {
-            return (-1, "");
-        }
+        _boostedProcessIds.Clear();
     }
 }

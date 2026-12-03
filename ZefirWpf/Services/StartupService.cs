@@ -83,9 +83,13 @@ public static class StartupService
 
         if (combined.Contains("vgtray", StringComparison.OrdinalIgnoreCase) ||
             combined.Contains("Riot Vanguard", StringComparison.OrdinalIgnoreCase) ||
-            combined.Contains(@"\Riot Vanguard\", StringComparison.OrdinalIgnoreCase))
+            combined.Contains(@"\Riot Vanguard\", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("FACEIT", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("EasyAntiCheat", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("BattlEye", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("EAAntiCheat", StringComparison.OrdinalIgnoreCase))
         {
-            reason = "Anti-cheat Riot Vanguard (necessário para Valorant/LoL)";
+            reason = "Anti-cheat de jogo (necessário para partidas online)";
             return true;
         }
 
@@ -95,9 +99,23 @@ public static class StartupService
             combined.Contains("AMDRSSrcExt", StringComparison.OrdinalIgnoreCase) ||
             combined.Contains("igfxTray", StringComparison.OrdinalIgnoreCase) ||
             combined.Contains("RtkAudUService", StringComparison.OrdinalIgnoreCase) ||
-            combined.Contains("RAVCpl", StringComparison.OrdinalIgnoreCase))
+            combined.Contains("RAVCpl", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Dolby", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Nahimic", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Realtek", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("Synaptics", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("ELAN", StringComparison.OrdinalIgnoreCase))
         {
-            reason = "Driver essencial de vídeo/áudio";
+            reason = "Driver essencial de vídeo, áudio ou touchpad";
+            return true;
+        }
+
+        if (combined.Contains("lghub", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("RazerCentral", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("SteelSeriesGG", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("iCUE", StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Driver de periféricos (mouse/teclado/headset)";
             return true;
         }
 
