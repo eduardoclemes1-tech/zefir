@@ -232,7 +232,35 @@ public static class SystemDiagnosticsService
             Severity = "info"
         });
 
-        // 6. Plano de Energia e Uptime
+        // 6. TRIM do SSD (NTFS DisableDeleteNotify == 0 significa TRIM ativo)
+        bool trimEnabled = GetDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableDeleteNotify", 0) == 0;
+        items.Add(new DiagnosticCheckItem
+        {
+            Title = "SSD TRIM (Saúde de Escrita)",
+            StatusLabel = trimEnabled ? "Ativo (OK)" : "Desativado!",
+            Detail = trimEnabled
+                ? "TRIM nativo do Windows ativo — preserva a velocidade do SSD. Você pode rodar ReTRIM manual no Modo Avançado."
+                : "TRIM desativado reduz a velocidade do SSD com o tempo. Mantenha a otimização de SSD ativada no Windows.",
+            Severity = trimEnabled ? "ok" : "warn"
+        });
+
+        // 7. Detector Streamer Seguro (OBS Studio + RTSS / HAGS)
+        if (EcosystemSyncService.IsObsRunning())
+        {
+            bool rtss = EcosystemSyncService.IsRtssRunning();
+            bool conflictRisk = rtss || hags;
+            items.Add(new DiagnosticCheckItem
+            {
+                Title = "Modo Streamer (OBS Studio)",
+                StatusLabel = conflictRisk ? "Atenção (OBS + Hooks/HAGS)" : "OBS Protegido",
+                Detail = conflictRisk
+                    ? $"OBS detectado{(rtss ? " junto com RTSS" : "")}{(hags ? " e HAGS ativo" : "")}. Se houver travamento de captura ou GPU a 99%, teste limitar FPS ou desativar HAGS no Modo Avançado."
+                    : "OBS Studio está rodando e protegido pelo Zefir (nunca entra em EcoQoS nem é encerrado).",
+                Severity = conflictRisk ? "warn" : "ok"
+            });
+        }
+
+        // 8. Plano de Energia e Uptime
         string plan = gameMode.GetActivePowerPlanName();
         items.Add(new DiagnosticCheckItem
         {

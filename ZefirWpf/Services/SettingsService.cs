@@ -28,9 +28,23 @@ public class UserSettings
     public bool AutoGameModeDetect { get; set; } = true;
     public bool DetectFullscreenGamesAutomatically { get; set; } = true;
     public bool GameModeCloseBloatApps { get; set; } = true;
+    public bool GameModeEcoQosBloat { get; set; } = false;
+    public bool GameModeKeepDisplayAwake { get; set; } = true;
     public bool GameModeBoostPriority { get; set; } = false;
     public bool AdvancedHighPrecisionTimer { get; set; } = false;
     public bool AutoSwitchPowerOnBattery { get; set; } = false;
+
+    // Sincronização opcional com outros softwares (ecossistema)
+    public bool SyncWithMixers { get; set; } = false;
+    public int MixersDuckPercent { get; set; } = 20;
+    public bool SyncWithAfterburner { get; set; } = false;
+    public int AfterburnerGameProfile { get; set; } = 2;
+    public int AfterburnerIdleProfile { get; set; } = 1;
+    public bool SyncWithFanControl { get; set; } = false;
+    public string FanControlPath { get; set; } = "";
+    public string FanControlGameConfig { get; set; } = "";
+    public string FanControlIdleConfig { get; set; } = "";
+
     public string SavedPreviousPowerPlanGuid { get; set; } = "";
     public string UltimatePerformancePlanGuid { get; set; } = "";
 

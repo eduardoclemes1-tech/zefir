@@ -287,6 +287,8 @@
                                         <CheckBox x:Name="AutoGameDetectCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Ativar automaticamente ao abrir um jogo" Margin="0,0,0,8" Click="AutoGameDetectCheck_Click"/>
                                         <CheckBox x:Name="DetectFullscreenGamesCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Detectar qualquer jogo em Tela Cheia (Direct3D)" Margin="0,0,0,8" Click="DetectFullscreenGamesCheck_Click"/>
                                         <CheckBox x:Name="CloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps pesados de fundo ao ativar" Margin="0,0,0,8" Click="CloseBloatCheck_Click"/>
+                                        <CheckBox x:Name="EcoQosBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Modo Eficiência (EcoQoS / E-Cores) sem fechar apps" Margin="0,0,0,8" Click="EcoQosBloatCheck_Click"/>
+                                        <CheckBox x:Name="KeepDisplayAwakeCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Impedir tela de apagar jogando no controle" Margin="0,0,0,8" Click="KeepDisplayAwakeCheck_Click"/>
                                         <CheckBox x:Name="BoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU do jogo ativo" Click="BoostPriorityCheck_Click"/>
                                     </StackPanel>
                                 </Border>
@@ -609,10 +611,10 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#FBBF24" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                <TextBlock Text="Modo Avançado (Power User)"
+                                                <TextBlock Text="Modo Avançado (Power User &amp; Políticas GPO)"
                                                            Foreground="#FDE68A"
                                                            FontFamily="Segoe UI"
-                                                           FontSize="11.5"
+                                                           FontSize="11.2"
                                                            FontWeight="SemiBold"
                                                            VerticalAlignment="Center"/>
                                             </StackPanel>
@@ -624,13 +626,45 @@
                                                     Padding="8,2"
                                                     Click="ToggleAdvancedSectionBtn_Click"/>
                                         </Grid>
-                                        <TextBlock Text="Opções opcionais de alto impacto para usuários experientes. Cada opção exibe aviso detalhado de benefícios e malefícios antes de ativar."
+                                        <TextBlock Text="Opções opcionais de alto impacto, Políticas de Grupo oficiais e manutenção de SSD/Sistema. Cada item exibe aviso completo de benefícios e malefícios antes de ativar."
                                                    Foreground="#B8B0C8"
                                                    FontFamily="Segoe UI"
                                                    FontSize="10"
                                                    TextWrapping="Wrap"/>
 
                                         <StackPanel x:Name="AdvancedTweaksListPanel" Visibility="Collapsed" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Atualizador de Runtimes & Apps via winget -->
+                                <Border Background="#661C1A28" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,2,0,6">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Atualizador de Apps &amp; Runtimes (winget)"
+                                                       Foreground="#F4F4F8"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <Button x:Name="CheckWingetBtn"
+                                                    Grid.Column="1"
+                                                    Content="Verificar"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="10"
+                                                    Padding="8,2"
+                                                    Click="CheckWingetBtn_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="WingetStatusText"
+                                                   Text="Consulta o winget nativo do Windows para listar updates de Visual C++, Discord, OBS e navegadores. Nada é instalado sem você clicar."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.8"
+                                                   TextWrapping="Wrap"/>
+                                        <StackPanel x:Name="WingetUpgradesPanel" Visibility="Collapsed" Margin="0,7,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -848,6 +882,57 @@
                                         Click="AddBloatAppBtn_Click"/>
                             </Grid>
                             <WrapPanel x:Name="BloatAppsPanel" Margin="0,0,0,14"/>
+
+                            <!-- Sincronização com Outros Softwares (Ecossistema Opcional) -->
+                            <Border Background="#551A1828" BorderBrush="#338B5CF6" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Sincronização com Outros Softwares (Opcional)"
+                                               Foreground="#F4F4F8"
+                                               FontFamily="Segoe UI"
+                                               FontSize="11.2"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock Text="Integra o Modo Game do Zefir com outros apps instalados sem criar dependência — cada programa continua funcionando sozinho."
+                                               Foreground="#9E9AB6"
+                                               FontFamily="Segoe UI"
+                                               FontSize="9.6"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,8"/>
+
+                                    <!-- 1. Mixers -->
+                                    <CheckBox x:Name="SyncMixersCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Sincronizar com Mixers (abaixar fundo ao jogar)" Margin="0,0,0,4" Click="SyncMixersCheck_Click"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="MixersSyncStatusText" Text="Volume de navegadores/Spotify no Modo Game:" Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.6" VerticalAlignment="Center"/>
+                                        <Button x:Name="MixersDuckCycleBtn" Grid.Column="1" Content="20%" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="8,2" Click="MixersDuckCycleBtn_Click"/>
+                                    </Grid>
+
+                                    <!-- 2. MSI Afterburner -->
+                                    <CheckBox x:Name="SyncAfterburnerCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Sincronizar perfis do MSI Afterburner (GPU/Fan)" Margin="0,0,0,3" Click="SyncAfterburnerCheck_Click"/>
+                                    <TextBlock x:Name="AfterburnerStatusText" Text="Status: verificando..." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.5" Margin="0,0,0,4"/>
+                                    <UniformGrid Columns="2" Margin="0,0,0,8">
+                                        <Button x:Name="AfterburnerGameProfileBtn" Content="Jogo: Perfil 2" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="6,3" Margin="0,0,4,0" Click="AfterburnerGameProfileBtn_Click"/>
+                                        <Button x:Name="AfterburnerIdleProfileBtn" Content="Desktop: Perfil 1" Style="{StaticResource PillButtonStyle}" FontSize="9.8" Padding="6,3" Margin="4,0,0,0" Click="AfterburnerIdleProfileBtn_Click"/>
+                                    </UniformGrid>
+
+                                    <!-- 3. FanControl -->
+                                    <CheckBox x:Name="SyncFanControlCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Sincronizar configurações do FanControl (-c)" Margin="0,0,0,3" Click="SyncFanControlCheck_Click"/>
+                                    <TextBlock x:Name="FanControlStatusText" Text="Status: verificando..." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.5" Margin="0,0,0,4"/>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="FanControlGameInput" Grid.Column="0" Height="24" Padding="5,2" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10" ToolTip="Config no Modo Game (ex: gaming.json)"/>
+                                        <TextBox x:Name="FanControlIdleInput" Grid.Column="1" Height="24" Padding="5,2" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10" ToolTip="Config ao sair (ex: quiet.json)"/>
+                                        <Button Grid.Column="2" Content="Salvar" Style="{StaticResource PillButtonStyle}" FontSize="9.5" Padding="7,2" Height="24" Click="SaveFanControlBtn_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
 
                             <!-- Backup / Exportar e Importar Configurações -->
                             <TextBlock Text="Backup das Configurações (jogos, perfis e atalhos)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>

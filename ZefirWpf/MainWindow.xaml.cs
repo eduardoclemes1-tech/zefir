@@ -239,11 +239,41 @@ public partial class MainWindow : Window
         AutoGameDetectCheck.IsChecked = s.AutoGameModeDetect;
         DetectFullscreenGamesCheck.IsChecked = s.DetectFullscreenGamesAutomatically;
         CloseBloatCheck.IsChecked = s.GameModeCloseBloatApps;
+        EcoQosBloatCheck.IsChecked = s.GameModeEcoQosBloat;
+        KeepDisplayAwakeCheck.IsChecked = s.GameModeKeepDisplayAwake;
         BoostPriorityCheck.IsChecked = s.GameModeBoostPriority;
 
+        SyncMixersCheck.IsChecked = s.SyncWithMixers;
+        MixersDuckCycleBtn.Content = $"{s.MixersDuckPercent}%";
+        SyncAfterburnerCheck.IsChecked = s.SyncWithAfterburner;
+        AfterburnerGameProfileBtn.Content = $"Jogo: Perfil {s.AfterburnerGameProfile}";
+        AfterburnerIdleProfileBtn.Content = $"Desktop: Perfil {s.AfterburnerIdleProfile}";
+        SyncFanControlCheck.IsChecked = s.SyncWithFanControl;
+        FanControlGameInput.Text = s.FanControlGameConfig;
+        FanControlIdleInput.Text = s.FanControlIdleConfig;
+
+        UpdateSyncStatusLabels();
         UpdateAutoCleanButtons();
         UpdateThresholdButtons();
         RenderProcessTagLists();
+    }
+
+    private void UpdateSyncStatusLabels()
+    {
+        bool mixersRunning = EcosystemSyncService.IsMixersRunning();
+        MixersSyncStatusText.Text = mixersRunning
+            ? "Mixers detectado ativo! Volume de fundo no jogo:"
+            : "Volume de navegadores/Spotify no jogo (Mixers independente):";
+
+        string? abPath = EcosystemSyncService.DetectAfterburnerPath();
+        AfterburnerStatusText.Text = !string.IsNullOrEmpty(abPath)
+            ? "Status: MSI Afterburner detectado"
+            : "Status: MSI Afterburner não encontrado no caminho padrão";
+
+        string? fcPath = EcosystemSyncService.DetectFanControlPath(_settings.Settings.FanControlPath);
+        FanControlStatusText.Text = !string.IsNullOrEmpty(fcPath)
+            ? "Status: FanControl detectado (informe os .json de Jogo e Desktop)"
+            : "Status: FanControl não encontrado automaticamente";
     }
 
     private void RegisterAllHotkeys()
@@ -2051,6 +2081,245 @@ public partial class MainWindow : Window
         _settings.SaveSettings();
     }
 
+    private void EcoQosBloatCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool wantEnable = EcoQosBloatCheck.IsChecked == true;
+        if (!wantEnable)
+        {
+            _settings.Settings.GameModeEcoQosBloat = false;
+            _settings.SaveSettings();
+            EcoQosService.RestoreAllEcoQos();
+            return;
+        }
+
+        EcoQosBloatCheck.IsChecked = false;
+        ShowCustomConfirmModal(
+            title: "Modo Eficiência (EcoQoS / E-Cores) em Apps de Fundo",
+            badges: "100% reversível  •  API nativa do Windows 11",
+            whatItDoes: "Em vez de fechar seus apps da lista de fundo (Chrome, OneDrive, Teams, etc.), o Zefir aplica EcoQoS (Modo Eficiência) neles enquanto o Modo Game estiver ativo, direcionando-os para E-Cores/menor clock e restaurando tudo ao fechar o jogo.",
+            benefits: "• Reduz competição de CPU e cache com o jogo SEM fechar suas abas do navegador nem programas.\n• Nunca toca em OBS, Discord, drivers ou jogos.",
+            drawbacks: "• Vídeos em alta resolução (ex: YouTube 4K no segundo monitor) podem engasgar levemente enquanto estiverem em Modo Eficiência.",
+            confirmLabel: "Entendi, ativar EcoQoS",
+            onConfirmAsync: () =>
+            {
+                _settings.Settings.GameModeEcoQosBloat = true;
+                _settings.SaveSettings();
+                EcoQosBloatCheck.IsChecked = true;
+                ActivityLogService.Record("Modo Game", "Modo Eficiência (EcoQoS) ativado para apps de fundo");
+                _osd.ShowMessage("\uE73E", "EcoQoS ativado para o Modo Game");
+                return Task.CompletedTask;
+            });
+    }
+
+    private void KeepDisplayAwakeCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.GameModeKeepDisplayAwake = KeepDisplayAwakeCheck.IsChecked == true;
+        _settings.SaveSettings();
+        if (!_settings.Settings.GameModeKeepDisplayAwake)
+        {
+            EcoQosService.SetKeepDisplayAwake(false);
+        }
+    }
+
+    private async void CheckWingetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        CheckWingetBtn.IsEnabled = false;
+        CheckWingetBtn.Content = "Verificando...";
+        WingetStatusText.Text = "Consultando winget (pode levar ~10s)...";
+        try
+        {
+            var (available, items, status) = await EcosystemSyncService.CheckWingetUpgradesAsync();
+            WingetStatusText.Text = status;
+            WingetUpgradesPanel.Children.Clear();
+            WingetUpgradesPanel.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            foreach (var pkg in items)
+            {
+                var rowBorder = new Border
+                {
+                    Background = CreateFrozenBrush(Color.FromArgb(90, 18, 16, 28)),
+                    BorderBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(7, 5, 7, 5),
+                    Margin = new Thickness(0, 0, 0, 4)
+                };
+
+                var grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                info.Children.Add(new TextBlock
+                {
+                    Text = pkg.IsGamingRelevant ? $"★ {pkg.Name}" : pkg.Name,
+                    Foreground = PrimaryTextBrush,
+                    FontFamily = new FontFamily("Segoe UI"),
+                    FontSize = 10.2,
+                    FontWeight = FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                info.Children.Add(new TextBlock
+                {
+                    Text = $"{pkg.CurrentVersion} → {pkg.AvailableVersion} ({pkg.PackageId})",
+                    Foreground = MutedTextBrush,
+                    FontFamily = new FontFamily("Segoe UI"),
+                    FontSize = 9.2,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                Grid.SetColumn(info, 0);
+                grid.Children.Add(info);
+
+                var captured = pkg;
+                var updBtn = new Button
+                {
+                    Content = "Atualizar",
+                    Style = (Style)FindResource("PillButtonStyle"),
+                    FontSize = 9.5,
+                    Padding = new Thickness(7, 2, 7, 2),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                updBtn.Click += (_, _) =>
+                {
+                    ShowCustomConfirmModal(
+                        title: $"Atualizar {captured.Name} via winget?",
+                        badges: $"{captured.CurrentVersion} → {captured.AvailableVersion}  •  Oficial Microsoft winget",
+                        whatItDoes: $"Executa 'winget upgrade --id {captured.PackageId} --silent' para baixar e instalar a versão oficial mais recente.",
+                        benefits: "• Mantém runtimes, drivers de apps e programas atualizados com correções de desempenho e segurança.",
+                        drawbacks: "• Se este aplicativo estiver aberto agora, o instalador pode fechá-lo brevemente durante a atualização.",
+                        confirmLabel: "Atualizar agora",
+                        onConfirmAsync: async () =>
+                        {
+                            updBtn.IsEnabled = false;
+                            updBtn.Content = "Instalando...";
+                            var (ok, msg) = await EcosystemSyncService.UpgradeWingetPackageAsync(captured.PackageId, captured.Name);
+                            if (ok)
+                            {
+                                ActivityLogService.Record("winget", msg);
+                                updBtn.Content = "Atualizado";
+                            }
+                            else
+                            {
+                                updBtn.Content = "Tentar de novo";
+                                updBtn.IsEnabled = true;
+                            }
+                            _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
+                        });
+                };
+                Grid.SetColumn(updBtn, 1);
+                grid.Children.Add(updBtn);
+
+                rowBorder.Child = grid;
+                WingetUpgradesPanel.Children.Add(rowBorder);
+            }
+        }
+        finally
+        {
+            CheckWingetBtn.Content = "Verificar";
+            CheckWingetBtn.IsEnabled = true;
+        }
+    }
+
+    private void SyncMixersCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool want = SyncMixersCheck.IsChecked == true;
+        if (!want)
+        {
+            _settings.Settings.SyncWithMixers = false;
+            _settings.SaveSettings();
+            EcosystemSyncService.NotifyMixersGameMode(false, null, _settings.Settings.MixersDuckPercent);
+            StatusText.Text = "Sincronização com Mixers desativada";
+            return;
+        }
+
+        SyncMixersCheck.IsChecked = false;
+        ShowCustomConfirmModal(
+            title: "Sincronizar Zefir ↔ Mixers",
+            badges: "100% independente  •  0% CPU em segundo plano",
+            whatItDoes: "Quando o Zefir ativar o Modo Game, envia um sinal local para o Mixers (se ele estiver rodando) abaixar o volume de apps de fundo como navegadores e Spotify para o nível escolhido — e restaura todos os volumes exatos ao fechar o jogo.",
+            benefits: "• Foco total no áudio do jogo e Discord/voz sem precisar abaixar música ou YouTube manualmente.\n• O Mixers continua 100% independente: funciona normalmente mesmo sem o Zefir instalado.",
+            drawbacks: "• Só tem efeito se o Mixers (v2.2.0+) estiver rodando com a opção 'Sincronizar com Zefir' ligada.",
+            confirmLabel: "Ativar sincronização",
+            onConfirmAsync: () =>
+            {
+                _settings.Settings.SyncWithMixers = true;
+                _settings.SaveSettings();
+                SyncMixersCheck.IsChecked = true;
+                StatusText.Text = "Sincronização Zefir ↔ Mixers ativada";
+                ActivityLogService.Record("Ecossistema", "Sincronização com Mixers ativada");
+                return Task.CompletedTask;
+            });
+    }
+
+    private void MixersDuckCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        int[] steps = { 15, 20, 30, 50, 0 };
+        int idx = Array.IndexOf(steps, _settings.Settings.MixersDuckPercent);
+        int next = steps[(idx + 1) % steps.Length];
+        _settings.Settings.MixersDuckPercent = next;
+        _settings.SaveSettings();
+        MixersDuckCycleBtn.Content = next == 0 ? "Mudo (0%)" : $"{next}%";
+    }
+
+    private void SyncAfterburnerCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool want = SyncAfterburnerCheck.IsChecked == true;
+        if (!want)
+        {
+            _settings.Settings.SyncWithAfterburner = false;
+            _settings.SaveSettings();
+            return;
+        }
+
+        SyncAfterburnerCheck.IsChecked = false;
+        ShowCustomConfirmModal(
+            title: "Sincronizar Perfis do MSI Afterburner",
+            badges: "Opcional  •  Automação via CLI (-Profile)",
+            whatItDoes: $"Ao ativar o Modo Game, chama MSIAfterburner.exe -Profile{_settings.Settings.AfterburnerGameProfile}. Ao sair do jogo, restaura automaticamente para -Profile{_settings.Settings.AfterburnerIdleProfile}.",
+            benefits: "• Permite usar curva de ventoinha mais fria ou perfil de undervolt/OC apenas enquanto joga, e manter o PC silencioso no desktop.",
+            drawbacks: "• Certifique-se de que os perfis escolhidos já estejam salvos e estáveis dentro do MSI Afterburner antes de ativar.",
+            confirmLabel: "Ativar sincronização",
+            onConfirmAsync: () =>
+            {
+                _settings.Settings.SyncWithAfterburner = true;
+                _settings.SaveSettings();
+                SyncAfterburnerCheck.IsChecked = true;
+                ActivityLogService.Record("Ecossistema", $"MSI Afterburner sincronizado (Jogo P{_settings.Settings.AfterburnerGameProfile} / Desktop P{_settings.Settings.AfterburnerIdleProfile})");
+                return Task.CompletedTask;
+            });
+    }
+
+    private void AfterburnerGameProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.AfterburnerGameProfile = (_settings.Settings.AfterburnerGameProfile % 5) + 1;
+        _settings.SaveSettings();
+        AfterburnerGameProfileBtn.Content = $"Jogo: Perfil {_settings.Settings.AfterburnerGameProfile}";
+    }
+
+    private void AfterburnerIdleProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.AfterburnerIdleProfile = (_settings.Settings.AfterburnerIdleProfile % 5) + 1;
+        _settings.SaveSettings();
+        AfterburnerIdleProfileBtn.Content = $"Desktop: Perfil {_settings.Settings.AfterburnerIdleProfile}";
+    }
+
+    private void SyncFanControlCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.SyncWithFanControl = SyncFanControlCheck.IsChecked == true;
+        _settings.SaveSettings();
+        StatusText.Text = _settings.Settings.SyncWithFanControl
+            ? "Sincronização com FanControl ativada"
+            : "Sincronização com FanControl desativada";
+    }
+
+    private void SaveFanControlBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.FanControlGameConfig = FanControlGameInput.Text.Trim();
+        _settings.Settings.FanControlIdleConfig = FanControlIdleInput.Text.Trim();
+        _settings.SaveSettings();
+        StatusText.Text = "Configs do FanControl salvas";
+    }
+
     private void BoostPriorityCheck_Click(object sender, RoutedEventArgs e)
     {
         _settings.Settings.GameModeBoostPriority = BoostPriorityCheck.IsChecked == true;
@@ -2241,6 +2510,12 @@ public partial class MainWindow : Window
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             if (_gameMode.IsActive) _gameMode.Deactivate();
             AdvancedTweaksService.DisableHighPrecisionTimer();
+            EcoQosService.RestoreAllEcoQos();
+            EcoQosService.SetKeepDisplayAwake(false);
+            if (_settings.Settings.SyncWithMixers)
+            {
+                EcosystemSyncService.NotifyMixersGameMode(false, null, _settings.Settings.MixersDuckPercent);
+            }
             _settings.SaveSettings();
             _hotkey.Dispose();
             _tray.Dispose();

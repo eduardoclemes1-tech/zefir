@@ -128,3 +128,12 @@ public sealed class ActivityLogEntry
     public string Category { get; set; } = "";
     public string Message { get; set; } = "";
 }
+
+public sealed class WingetUpgradeItem
+{
+    public required string Name { get; init; }
+    public required string PackageId { get; init; }
+    public required string CurrentVersion { get; init; }
+    public required string AvailableVersion { get; init; }
+    public bool IsGamingRelevant { get; init; }
+}

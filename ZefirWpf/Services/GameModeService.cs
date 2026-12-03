@@ -213,9 +213,21 @@ public sealed class GameModeService
         bool shouldUseHighResTimer = profile?.UseHighResTimer ?? _settings.Settings.AdvancedHighPrecisionTimer;
 
         int closedCount = 0;
-        if (shouldCloseBloat)
+        if (_settings.Settings.GameModeEcoQosBloat)
+        {
+            // Modo Eficiência (EcoQoS / E-Cores): limita CPU dos apps de fundo sem fechá-los
+            EcoQosService.ApplyEcoQosToBackgroundApps(
+                _settings.Settings.BackgroundBloatProcesses,
+                _settings.Settings.WatchedGameProcesses);
+        }
+        else if (shouldCloseBloat)
         {
             closedCount = CloseSafeBackgroundBloat();
+        }
+
+        if (_settings.Settings.GameModeKeepDisplayAwake)
+        {
+            EcoQosService.SetKeepDisplayAwake(true);
         }
 
         if (shouldBoostPriority && !string.IsNullOrEmpty(boostedGame))
@@ -226,6 +238,20 @@ public sealed class GameModeService
         if (shouldUseHighResTimer)
         {
             AdvancedTweaksService.EnableHighPrecisionTimer();
+        }
+
+        // Sincronizações opcionais com outros softwares (somente se o usuário ativou)
+        if (_settings.Settings.SyncWithMixers)
+        {
+            EcosystemSyncService.NotifyMixersGameMode(true, boostedGame, _settings.Settings.MixersDuckPercent);
+        }
+        if (_settings.Settings.SyncWithAfterburner)
+        {
+            EcosystemSyncService.ApplyAfterburnerProfile(_settings.Settings.AfterburnerGameProfile);
+        }
+        if (_settings.Settings.SyncWithFanControl && !string.IsNullOrWhiteSpace(_settings.Settings.FanControlGameConfig))
+        {
+            EcosystemSyncService.ApplyFanControlConfig(_settings.Settings.FanControlPath, _settings.Settings.FanControlGameConfig);
         }
 
         // Nunca executa EmptyWorkingSet quando o Modo Game é ativado automaticamente ao abrir um jogo
@@ -255,7 +281,22 @@ public sealed class GameModeService
     public GameModeResult Deactivate()
     {
         AdvancedTweaksService.DisableHighPrecisionTimer();
+        EcoQosService.RestoreAllEcoQos();
+        EcoQosService.SetKeepDisplayAwake(false);
         RestoreBoostedPriorities();
+
+        if (_settings.Settings.SyncWithMixers)
+        {
+            EcosystemSyncService.NotifyMixersGameMode(false, null, _settings.Settings.MixersDuckPercent);
+        }
+        if (_settings.Settings.SyncWithAfterburner)
+        {
+            EcosystemSyncService.ApplyAfterburnerProfile(_settings.Settings.AfterburnerIdleProfile);
+        }
+        if (_settings.Settings.SyncWithFanControl && !string.IsNullOrWhiteSpace(_settings.Settings.FanControlIdleConfig))
+        {
+            EcosystemSyncService.ApplyFanControlConfig(_settings.Settings.FanControlPath, _settings.Settings.FanControlIdleConfig);
+        }
 
         string restoreGuid = _settings.Settings.SavedPreviousPowerPlanGuid;
         if (string.IsNullOrWhiteSpace(restoreGuid) || !SetPowerPlan(restoreGuid))

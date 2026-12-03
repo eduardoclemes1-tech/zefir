@@ -280,6 +280,114 @@ public static class AdvancedTweaksService
                 Benefits = "• Resolve travamentos e quedas bruscas de FPS em PCs com 8–16 GB quando a lista de Standby do Windows não esvazia sozinha.\n• Executa apenas quando você clicar (nunca em loop automático durante partidas).",
                 Drawbacks = "• Remove arquivos pré-carregados da RAM: programas reabertos logo em seguida podem levar alguns segundos extras para carregar do SSD/HD.\n• Evite executar no meio de uma partida aberta.",
                 IsApplied = false
+            },
+            // ==================== POLÍTICAS DE GRUPO OFICIAIS (GPO VIA REGISTRO) ====================
+            new()
+            {
+                Id = "gpo_exclude_wu_drivers",
+                Title = "GPO: Impedir Windows Update de sobrescrever Drivers",
+                ShortDescription = "Evita que o Windows instale driver de vídeo antigo por cima do seu driver NVIDIA/AMD",
+                ImpactTag = "POLÍTICA GPO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Aplica a Política de Grupo oficial ExcludeWUDriversInQualityUpdate = 1 em HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate.",
+                Benefits = "• Evita o clássico problema do Windows Update substituir seu driver NVIDIA/AMD/Intel recente por uma versão antiga e causar tela preta ou queda de FPS.\n• Continua recebendo normalmente todas as atualizações de segurança do Windows.",
+                Drawbacks = "• Você precisará atualizar drivers de vídeo/chipset manualmente pelo site/app da fabricante (NVIDIA App, AMD Adrenalin, etc.).",
+                IsApplied = GetDword(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", 0) == 1
+            },
+            new()
+            {
+                Id = "gpo_no_auto_reboot",
+                Title = "GPO: Bloquear Reinício Automático com Usuário Logado",
+                ShortDescription = "Garante que o Windows Update nunca reinicie o PC sozinho durante jogos ou trabalho",
+                ImpactTag = "POLÍTICA GPO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Aplica a Política de Grupo oficial NoAutoRebootWithLoggedOnUsers = 1 em HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU.",
+                Benefits = "• Impede reinicializações surpresa no meio de uma partida, renderização ou download longo.\n• As atualizações de segurança continuam baixando normalmente sem quebrar o Windows Update.",
+                Drawbacks = "• Você precisa clicar em 'Reiniciar' manualmente quando terminar de usar o PC para concluir atualizações pendentes.",
+                IsApplied = GetDword(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", 0) == 1
+            },
+            new()
+            {
+                Id = "gpo_disable_widgets",
+                Title = "GPO: Desativar Widgets & Feed WebView2",
+                ShortDescription = "Encerra processos WebView2 (Chromium) dos Widgets que ficam usando RAM ociosa",
+                ImpactTag = "POLÍTICA GPO",
+                RequiresAdmin = true,
+                RequiresReboot = true,
+                WhatItDoes = "Aplica a Política de Grupo oficial AllowNewsAndInterests = 0 em HKLM\\SOFTWARE\\Policies\\Microsoft\\Dsh.",
+                Benefits = "• Economiza entre 150 MB e 400 MB de RAM ociosa (especialmente notável em PCs com 8–16 GB).\n• Reduz processos WebView2 e tráfego de rede em segundo plano.",
+                Drawbacks = "• Remove o botão de clima/notícias (Widgets) da barra de tarefas.\n• Pode exigir reiniciar o Explorer ou o PC para desaparecer completamente.",
+                IsApplied = HasDwordEqual(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)
+            },
+            new()
+            {
+                Id = "gpo_disable_copilot",
+                Title = "GPO: Desativar Windows Copilot",
+                ShortDescription = "Impede o carregamento da interface web do Copilot nativo do Windows",
+                ImpactTag = "POLÍTICA GPO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Aplica a Política de Grupo oficial TurnOffWindowsCopilot = 1 em HKLM/HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot.",
+                Benefits = "• Evita processos e barra lateral do Copilot consumindo memória e recursos visuais.\n• Deixa a barra de tarefas mais limpa.",
+                Drawbacks = "• Desativa o assistente Copilot integrado ao Windows (basta desligar esta opção se quiser usá-lo novamente).",
+                IsApplied = GetDword(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 0) == 1
+            },
+            new()
+            {
+                Id = "gpo_disable_consumer_apps",
+                Title = "GPO: Bloquear Bloatware Automático da Microsoft",
+                ShortDescription = "Impede o Windows de baixar apps/jogos promocionais sozinho em segundo plano",
+                ImpactTag = "POLÍTICA GPO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Aplica a Política de Grupo oficial DisableWindowsConsumerFeatures = 1 em HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent.",
+                Benefits = "• Evita downloads silenciosos de apps promocionais consumindo internet, disco e menu Iniciar.\n• Mantém a Microsoft Store funcionando normalmente para o que você escolher instalar.",
+                Drawbacks = "• Sem efeitos colaterais negativos relevantes para o usuário doméstico.",
+                IsApplied = GetDword(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsConsumerFeatures", 0) == 1
+            },
+            new()
+            {
+                Id = "gpo_min_telemetry",
+                Title = "GPO: Reduzir Telemetria ao Mínimo Seguro",
+                ShortDescription = "Reduz envios de diagnóstico em segundo plano sem quebrar updates do Windows",
+                ImpactTag = "POLÍTICA GPO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                WhatItDoes = "Aplica AllowTelemetry = 1 (Nível Básico/Obrigatório) em HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection.",
+                Benefits = "• Diminui coleta e envio de logs em segundo plano (melhor privacidade e menos I/O ocioso em HD/SSD).\n• Usa nível 1 (compatível com Windows Home/Pro) para nunca quebrar atualizações ou apps da Microsoft.",
+                Drawbacks = "• Relatórios automáticos de diagnóstico opcionais para a Microsoft ficam desativados.\n• Ganho direto em FPS é mínimo (foco em privacidade e limpeza de fundo).",
+                IsApplied = HasDwordEqual(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1)
+            },
+            // ==================== MANUTENÇÃO REAL SOB DEMANDA ====================
+            new()
+            {
+                Id = "ssd_retrim",
+                Title = "Executar ReTRIM no SSD (Disco C:\\)",
+                ShortDescription = "Envia comando TRIM nativo ao SSD para manter velocidade máxima de escrita",
+                ImpactTag = "MANUTENÇÃO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                IsActionOnly = true,
+                WhatItDoes = "Executa 'Optimize-Volume -DriveLetter C -ReTrim' nativo do Windows para liberar blocos órfãos no controlador do SSD (nunca desfragmenta SSD).",
+                Benefits = "• Restaura a velocidade de escrita e coleta de lixo (Garbage Collection) do SSD/NVMe após apagar jogos pesados.\n• Seguro para SSDs — leva apenas alguns segundos.",
+                Drawbacks = "• Gera atividade temporária de disco durante ~5 a 15 segundos (não execute durante uma partida).",
+                IsApplied = false
+            },
+            new()
+            {
+                Id = "system_repair_sfc_dism",
+                Title = "Reparar Integridade do Windows (DISM + SFC)",
+                ShortDescription = "Verifica e corrige arquivos corrompidos do Windows que causam crashes e BSOD",
+                ImpactTag = "MANUTENÇÃO",
+                RequiresAdmin = true,
+                RequiresReboot = false,
+                IsActionOnly = true,
+                WhatItDoes = "Executa 'DISM /Online /Cleanup-Image /RestoreHealth' seguido de 'sfc /scannow' em segundo plano para verificar e reparar arquivos corrompidos do sistema.",
+                Benefits = "• Corrige DLLs e componentes do Windows danificados que causam fechamentos inesperados, travamentos e telas azuis em jogos.\n• 100% oficial da Microsoft e preserva todos os seus arquivos e programas.",
+                Drawbacks = "• Processo demorado (pode levar de 3 a 10 minutos com uso moderado de disco/CPU).\n• Não execute enquanto estiver jogando.",
+                IsApplied = false
             }
         };
     }
@@ -389,6 +497,39 @@ public static class AdvancedTweaksService
 
                 case "purge_standby":
                     return PurgeStandbyMemory();
+
+                case "gpo_exclude_wu_drivers":
+                    return SetPolicyDword(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", enable, 1,
+                        "Windows Update bloqueado de sobrescrever drivers", "Drivers via Windows Update restaurados");
+
+                case "gpo_no_auto_reboot":
+                    return SetPolicyDword(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", enable, 1,
+                        "Reinício automático bloqueado enquanto logado", "Política de reinício restaurada");
+
+                case "gpo_disable_widgets":
+                    return SetPolicyDword(@"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", enable, 0,
+                        "Widgets desativados via Política de Grupo (reinicie o PC)", "Widgets restaurados");
+
+                case "gpo_disable_copilot":
+                    if (!WindowsThemeService.IsRunningAsAdmin())
+                        return (false, "Requer Modo Administrador (clique no escudo no topo).");
+                    SetOrDeleteDword(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", enable, 1);
+                    SetOrDeleteDword(Registry.CurrentUser, @"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", enable, 1);
+                    return (true, enable ? "Windows Copilot desativado via Política de Grupo" : "Windows Copilot restaurado");
+
+                case "gpo_disable_consumer_apps":
+                    return SetPolicyDword(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsConsumerFeatures", enable, 1,
+                        "Instalação automática de bloatware bloqueada", "Política de apps promocionais restaurada");
+
+                case "gpo_min_telemetry":
+                    return SetPolicyDword(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", enable, 1,
+                        "Telemetria limitada ao nível mínimo seguro", "Política de telemetria restaurada");
+
+                case "ssd_retrim":
+                    return RunSsdReTrim();
+
+                case "system_repair_sfc_dism":
+                    return RunSystemRepairDismSfc();
 
                 default:
                     return (false, "Opção avançada desconhecida.");
@@ -708,6 +849,102 @@ public static class AdvancedTweaksService
 
     private static bool IsFastStartupDisabled()
         => GetDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 1) == 0;
+
+    private static (bool Ok, string Message) SetPolicyDword(
+        string path, string name, bool enable, int enabledValue, string onMsg, string offMsg)
+    {
+        if (!WindowsThemeService.IsRunningAsAdmin())
+            return (false, "Requer Modo Administrador (clique no escudo no topo).");
+
+        SetOrDeleteDword(Registry.LocalMachine, path, name, enable, enabledValue);
+        return (true, enable ? onMsg : offMsg);
+    }
+
+    private static void SetOrDeleteDword(RegistryKey root, string path, string name, bool enable, int value)
+    {
+        using var key = root.CreateSubKey(path, true);
+        if (key == null) return;
+        if (enable) key.SetValue(name, value, RegistryValueKind.DWord);
+        else key.DeleteValue(name, throwOnMissingValue: false);
+    }
+
+    private static bool HasDwordEqual(RegistryKey root, string path, string name, int expected)
+    {
+        try
+        {
+            using var key = root.OpenSubKey(path, false);
+            object? val = key?.GetValue(name);
+            return val != null && Convert.ToInt32(val) == expected;
+        }
+        catch { return false; }
+    }
+
+    private static (bool Ok, string Message) RunSsdReTrim()
+    {
+        if (!WindowsThemeService.IsRunningAsAdmin())
+            return (false, "Requer Modo Administrador (clique no escudo no topo).");
+        if (SystemHealthService.IsAnyFullscreenOrD3DGameActive())
+            return (false, "Feche o jogo em tela cheia antes de otimizar o SSD.");
+
+        try
+        {
+            var psi = new ProcessStartInfo(
+                "powershell.exe",
+                "-NoProfile -ExecutionPolicy Bypass -Command \"Optimize-Volume -DriveLetter C -ReTrim\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return (false, "Não foi possível iniciar o PowerShell.");
+            p.WaitForExit(60000);
+            return p.ExitCode == 0
+                ? (true, "ReTRIM executado com sucesso no SSD (C:\\)!")
+                : (false, "Não foi possível executar ReTRIM (verifique se C:\\ é um SSD).");
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AdvancedTweaksService.RunSsdReTrim", ex);
+            return (false, "Erro ao executar ReTRIM no SSD.");
+        }
+    }
+
+    private static (bool Ok, string Message) RunSystemRepairDismSfc()
+    {
+        if (!WindowsThemeService.IsRunningAsAdmin())
+            return (false, "Requer Modo Administrador (clique no escudo no topo).");
+        if (SystemHealthService.IsAnyFullscreenOrD3DGameActive())
+            return (false, "Feche o jogo em tela cheia antes de rodar DISM + SFC.");
+
+        try
+        {
+            var dism = Process.Start(new ProcessStartInfo("dism.exe", "/Online /Cleanup-Image /RestoreHealth")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            dism?.WaitForExit(600000);
+
+            var sfc = Process.Start(new ProcessStartInfo("sfc.exe", "/scannow")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            sfc?.WaitForExit(600000);
+
+            bool ok = (dism?.ExitCode ?? -1) == 0 && (sfc?.ExitCode ?? -1) == 0;
+            return ok
+                ? (true, "DISM + SFC concluídos: integridade do Windows verificada!")
+                : (true, "DISM + SFC finalizados (reinicie o PC se algum reparo foi aplicado).");
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AdvancedTweaksService.RunSystemRepairDismSfc", ex);
+            return (false, "Erro ao executar verificação DISM/SFC.");
+        }
+    }
 
     private static int GetDword(RegistryKey root, string path, string name, int fallback)
     {
