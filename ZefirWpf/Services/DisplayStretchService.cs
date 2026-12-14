@@ -16,6 +16,16 @@ public sealed class StretchReadinessReport
     public bool AllOk { get; init; }
 }
 
+public sealed record StretchPreset(
+    string Id,
+    string Title,
+    string Subtitle,
+    int Width,
+    int Height,
+    int RefreshHz,
+    string ModeKey,
+    bool IsNative);
+
 /// <summary>
 /// Auto-Stretch Real por Jogo (100% nativo via ChangeDisplaySettingsExW / EnumDisplaySettingsW):
 /// - Lista apenas resoluções e taxas de Hz reais suportadas pelo monitor/driver.
@@ -376,6 +386,80 @@ public static class DisplayStretchService
     {
         while (b != 0) { int t = b; b = a % b; a = t; }
         return Math.Max(1, a);
+    }
+
+    public static List<StretchPreset> GetRecommendedPresets(List<DisplayModeOption> supportedModes)
+    {
+        var presets = new List<StretchPreset>();
+        var (natW, natH, natHz) = GetRegistryNativeMode();
+        if (natW <= 0 || natH <= 0) (natW, natH, natHz) = GetCurrentDisplayMode();
+
+        presets.Add(new StretchPreset(
+            Id: "native",
+            Title: "🖥️ Nativa (Padrão)",
+            Subtitle: $"{natW}×{natH} • {natHz} Hz (Normal)",
+            Width: natW,
+            Height: natH,
+            RefreshHz: natHz,
+            ModeKey: "",
+            IsNative: true));
+
+        DisplayModeOption? FindBest((int W, int H)[] candidates)
+        {
+            foreach (var (w, h) in candidates)
+            {
+                var m = supportedModes.FirstOrDefault(x => x.Width == w && x.Height == h);
+                if (m != null) return m;
+            }
+            return null;
+        }
+
+        var sharp43Candidates = natH >= 1400
+            ? new[] { (1920, 1440), (1440, 1080), (1600, 1200) }
+            : new[] { (1440, 1080), (1920, 1440), (1600, 1200) };
+        var sharp43 = FindBest(sharp43Candidates);
+        if (sharp43 != null)
+        {
+            presets.Add(new StretchPreset(
+                Id: "43_sharp",
+                Title: "🎯 4:3 Nítida (Recomendada)",
+                Subtitle: $"{sharp43.Width}×{sharp43.Height} • {sharp43.RefreshHz} Hz",
+                Width: sharp43.Width,
+                Height: sharp43.Height,
+                RefreshHz: sharp43.RefreshHz,
+                ModeKey: sharp43.Key,
+                IsNative: false));
+        }
+
+        var classic43 = FindBest(new[] { (1280, 960), (1152, 864), (1024, 768) });
+        if (classic43 != null && classic43.Key != sharp43?.Key)
+        {
+            presets.Add(new StretchPreset(
+                Id: "43_classic",
+                Title: "🔥 4:3 Clássica Pro",
+                Subtitle: $"{classic43.Width}×{classic43.Height} • {classic43.RefreshHz} Hz",
+                Width: classic43.Width,
+                Height: classic43.Height,
+                RefreshHz: classic43.RefreshHz,
+                ModeKey: classic43.Key,
+                IsNative: false));
+        }
+
+        var ultra54 = FindBest(new[] { (1280, 1024), (1568, 1080), (1080, 1080), (1440, 1440) });
+        if (ultra54 != null && ultra54.Key != sharp43?.Key && ultra54.Key != classic43?.Key)
+        {
+            presets.Add(new StretchPreset(
+                Id: "54_ultra",
+                Title: "⚡ Ultra Esticada",
+                Subtitle: $"{ultra54.Width}×{ultra54.Height} • {ultra54.RefreshHz} Hz",
+                Width: ultra54.Width,
+                Height: ultra54.Height,
+                RefreshHz: ultra54.RefreshHz,
+                ModeKey: ultra54.Key,
+                IsNative: false));
+        }
+
+        return presets;
     }
 
     /// <summary>

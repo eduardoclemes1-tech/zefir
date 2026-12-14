@@ -1,4 +1,4 @@
-# Guia Completo do Zefir `v2.3.0` (+ Mixers `v2.3.0`) ⚡🎯
+# Guia Completo do Zefir `v2.4.0` (+ Mixers `v2.3.0`) ⚡🎯
 
 > Documento de referência rápida para você continuar exatamente de onde paramos assim que chegar em casa!
 
@@ -23,17 +23,16 @@ Siga esta ordem rápida na primeira vez que abrir no seu PC:
 2. **Garanta a escala "Tela Inteira" no driver da GPU** (só faz 1 vez na vida):
    - **NVIDIA:** Painel de Controle NVIDIA → *Ajustar o tamanho e a posição da área de trabalho* → **Tela inteira** → *Executar escala em:* **GPU** → marque **Substituir o modo de escala definido por jogos e programas**.
    - **AMD:** AMD Adrenalin → *Jogos* → *Tela* → *Escala de GPU:* **Ativado** → *Modo de escala:* **Painel Completo**.
-3. **Configure seu Auto-Stretch em 2 cliques:**
-   - Na própria aba **`⚡ Turbo`** → card **Auto-Stretch Real (FPS)**:
-     1. Escolha o jogo em **`Aplicar em:`** (ex.: `Valorant`, `CS2`, `Fortnite` ou `Todos os jogos FPS`).
-     2. Escolha a resolução esticada real (ex.: `1440×1080 (4:3) • 180 Hz`) e clique em **`Testar 10s`**.
-     3. Clique em **`Ativar`** (se o jogo já estiver aberto, aplica na hora!).
-   - Deixe o jogo em **Janela Sem Borda** *(no Valorant: modo Janela/Sem Borda + Preencher)* — assim o Zefir estica 1 vez ao abrir o jogo, seu **Alt+Tab fica instantâneo sem piscar**, e a resolução nativa volta sozinha quando você **fecha o jogo**!
-4. **Ache e valide sua sensibilidade perfeita na aba `🎯 Mira`:**
-   - Na barra superior, clique em **`Corrigir 1:1`** se o Windows não estiver em `6/11` + Aceleração OFF.
-   - Na sub-aba **`🧭 Achar Sens`**: digite seu DPI e sensibilidade atual → rode o **Assistente PSA (7 rodadas)** (com `Empate` e `Desfazer`) → clique em **`🎯 Abrir Arena de Diagnóstico (25s)`** para descobrir se você passa do alvo (*Overshoot*) ou para antes (*Undershoot*) e aplicar o ajuste exato.
-   - Na sub-aba **`🔄 Converter`**: alterne entre **Mesmo Giro (`cm/360°`)** e **Mesma Visão (`MDH 0%`)**, sincronize a proporção do Auto-Stretch e copie valores prontos para qualquer um dos 7 jogos.
-   - Na sub-aba **`🔬 Sensor`**: teste **Polling Rate (Hz) + Jitter P99 + Sparkline**, **DPI Real na Régua** usando a tecla **`ESPAÇO`** (sem contaminar com cliques!), **Ângulo da Pegada** e **Aceleração Oculta**.
+3. **Configure seu Auto-Stretch em 1 clique:**
+   - Logo no topo da aba **`⚡ Turbo`** → card **🖥️ Resolução Esticada (Auto-Stretch)**:
+     1. Escolha o jogo em **`Para o jogo:`** (ex.: `Valorant`, `CS2`, `Fortnite` ou `Todos os jogos FPS`).
+     2. Clique direto em uma das **4 resoluções pré-definidas** (`🖥️ Nativa`, `🎯 4:3 Nítida`, `🔥 4:3 Clássica Pro`, `⚡ Ultra Esticada`) — ele já salva, ativa e aplica sozinho quando o jogo abrir!
+   - Deixe o jogo em **Janela Sem Borda** *(no Valorant: modo Janela em Tela Cheia + Preencher; o botão **`Verificar`** checa isso sozinho para você!)*.
+4. **Ache sua sensibilidade ideal em ~35s na aba `🎯 Mira`:**
+   - Na barra superior, clique em **`Corrigir Mouse (1 clique)`** se aparecer em amarelo.
+   - Na sub-aba **`✨ Fácil`**: escolha o jogo, deixe a **DPI** que você já usa no mouse e clique em **`✨ Achar minha Sensibilidade Automaticamente (~35s)`** — o Zefir calibra em 3 etapas aqui dentro (sem sair do jogo nem mexer na DPI!) e já copia o número pronto para colar no jogo.
+   - Na sub-aba **`🔄 Outros Jogos`**: copie sua mira exata para outros 7 FPS com 1 clique.
+   - Na sub-aba **`⚙️ Avançado`**: ficam as ferramentas técnicas opcionais (Polling Rate + Sparkline, DPI Real com tecla `Espaço`, Ângulo da Pegada, Aceleração Oculta, PSA manual e Arena livre).
 5. **Ative a sincronia opcional Zefir ↔ Mixers** *(se quiser)*:
    - No Zefir → **Ajustes** → marque **Sincronizar com Mixers** e escolha o volume de mídia de fundo no jogo (ex.: `20%`).
 6. **Salve seu Setup Ideal no Guardião:**
@@ -58,14 +57,14 @@ Siga esta ordem rápida na primeira vez que abrir no seu PC:
 
 ---
 
-### Aba 2 — `🎯 Mira` (Laboratório Guiado de Sensibilidade em 3 Sub-Abas)
+### Aba 2 — `🎯 Mira` (Calibração Automática & Simples em 3 Sub-Abas)
 
 | Sub-Aba | O que faz na prática |
 |---|---|
-| **Base 1:1 do Windows** | Verifica e corrige em 1 clique o ponteiro para **`6/11` (escala exata 1:1)** e **Aceleração OFF** (e agora também é vigiado pelo Guardião de Setup). |
-| **`🧭 Achar Sens`** | **1. Seu Setup:** calcula `cm/360°`, `eDPI`, faixa biomecânica, detector de *pixel skipping* no centro da tela, botão `Converter p/ 1600 DPI` e `Salvar no Perfil`.<br>**2. Assistente PSA (7 Rodadas):** pode partir da sua **sensibilidade atual** ou do **mousepad**, com `Empate`, `Desfazer` e copiar rápido.<br>**3. Arena de Diagnóstico (25s):** testa seus flicks localmente em WPF e mede **Overshoot** (sens alta) vs. **Undershoot** (sens baixa) para sugerir o ajuste ideal. |
-| **`🔄 Converter`** | Converte entre **Valorant, CS2, Apex, Fortnite, CoD, OW2 e R6** por **Mesmo Giro (`cm/360°`)** ou **Mesma Visão (`MDH 0%`)**, aceita FOV customizado, puxa a proporção do Auto-Stretch, exibe recomendações de ADS/Zoom e copia com 1 clique. |
-| **`🔬 Sensor`** | Usa `WM_INPUT` **exclusivamente nesta janela durante o teste** (zero hook global / 0% risco anti-cheat):<br>• **Polling Rate (Hz):** média, pico, **Jitter P99 (ms)**, **% estabilidade USB** e **sparkline ao vivo** (suporta 1000–8000 Hz sem alocações).<br>• **DPI Real na Régua (10/20/30 cm):** acionado pela tecla **`ESPAÇO`** para zero erro de clique, alerta de inclinação e botão **Aplicar DPI Real**.<br>• **Ângulo da Pegada & Aceleração Oculta:** descobre a inclinação natural da sua mão (`Sensor Rotation`) e compara arrasto devagar vs. rápido. |
+| **Mouse do Windows** | Verifica e corrige em 1 clique o ponteiro para **`6/11` (1:1)** e **Aceleração OFF** (vigiado pelo Guardião de Setup). |
+| **`✨ Fácil`** | **Calibração Automática (~35s):** escolhe seu ritmo inicial, testa 8 alvos médios + 8 alvos finos + 8s seguindo alvo em movimento dentro do próprio Zefir (mantendo sua DPI atual!) e entrega a sensibilidade pronta e copiada, além de mostrar a resolução configurada para o jogo. |
+| **`🔄 Outros Jogos`** | Converte sua mira entre **Valorant, CS2, Apex, Fortnite, CoD, OW2 e R6** com botão `📋` de 1 clique por jogo (e opções avançadas de FOV / Esticado / Zoom recolhidas). |
+| **`⚙️ Avançado`** | Ferramentas técnicas opcionais (`WM_INPUT` apenas nesta janela, zero hook global): Polling Rate + Jitter P99 + Sparkline, DPI Real na régua (tecla `Espaço`), Ângulo da Pegada, Aceleração Oculta, Assistente PSA manual (7 rodadas) e Arena livre (25s). |
 
 ---
 

@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.4.0] — 2026-12-14
+- **Calibração Automática de Sensibilidade (`AutoSensWizardWindow`):** encontra sua sensibilidade ideal em ~35s dentro do próprio Zefir (sem sair do jogo e **sem mexer na DPI do seu mouse**), passando por 3 etapas automáticas (alvos médios, ajuste fino e alvo em movimento) com `WM_INPUT` (`Flags = 0` restrito à janela, 0% risco anti-ban).
+- **Resoluções Pré-Definidas em 1 Clique (`StretchPreset`):** 4 botões claros no topo da aba `⚡ Turbo` (`🖥️ Nativa`, `🎯 4:3 Nítida`, `🔥 4:3 Clássica Pro`, `⚡ Ultra Esticada`), com resposta automática mais rápida (2,5s) ao abrir/fechar o jogo e opção `Outra...` recolhida para modos extras.
+- **Aba `🎯 Mira` redesenhada para simplicidade (`✨ Fácil | 🔄 Outros Jogos | ⚙️ Avançado`):** tela inicial limpa sem jargão técnico, resumo humano da sensibilidade, cópia rápida em 1 clique e recursos técnicos organizados em `⚙️ Avançado`.
+
 ## [2.3.1] — 2026-12-14
 - **Auto-Stretch em destaque no topo da aba `⚡ Turbo`:** card movido para logo abaixo dos 4 Cenários (visível imediatamente ao abrir, sem rolar) com **dropdowns escuros** de Jogo e Resolução (`ComboBox`).
 - **Verificador de Prontidão (Valorant / CS2):** novo botão **Verificar** somente-leitura que checa se o driver suporta o modo e alerta caso o `GameUserSettings.ini` do Valorant esteja com `bShouldLetterbox=True` (barras pretas) ou `FullscreenMode=0` (Tela Cheia).

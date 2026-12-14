@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco Acrylic real (`SetWindowCompositionAttribute`), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases.
-- **Versão atual:** `v2.3.1` (tag `v2.3.1`)
+- **Versão atual:** `v2.4.0` (tag `v2.4.0`)
 
 ## 2. Arquitetura (`ZefirWpf/`)
 - `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), handler global de erros, versão do app (`AppVersion`).
@@ -17,6 +17,7 @@
 - `Controls/OsdWindow.cs` — Aviso flutuante click-through com guarda para jogos em Fullscreen Exclusive (FSE).
 - `Controls/ThinSliderControl.cs` — Slider fino nativo GPU.
 - `Controls/AimArenaWindow.cs` — Mini Arena local de diagnóstico de mira (25s, Overshoot vs. Undershoot em Canvas WPF puro, zero hook global).
+- `Controls/AutoSensWizardWindow.cs` — Assistente Automático de Sensibilidade (~35s em 3 etapas: alvos médios, finos e tracking; mantém a DPI do usuário e usa `WM_INPUT` com `Flags = 0` apenas focado na janela).
 - `Models/OptimizerModels.cs` — Modelos de dados dos módulos.
 - `Services/`:
   - `GameModeService.cs` — Modo Game/Turbo (plano de energia Alto Desempenho reversível, prioridade `AboveNormal` segura para jogos, encerramento seguro de apps em segundo plano).
@@ -66,6 +67,7 @@
 - **`v2.2.0`** (2026-12-14): Nova 5ª aba **`🎯 Mira` (Laboratório Matemático de Sensibilidade)** — Auditoria/Calibração 1:1 do Windows (`6/11` + Aceleração OFF), Calculadora Universal (`cm/360°`, `eDPI`, Anti Pixel-Skipping, equivalente `1600 DPI`, fator de resolução esticada, `Focal Length 0%` e conversão entre 7 FPS), Assistente PSA (busca binária matemática em 7 rodadas) e Laboratório `Raw Input` (Polling Rate Hz ao vivo + Calibrador de DPI Real em 10 cm, zero hook global).
 - **`v2.3.0`** (2026-12-14): Auto-Stretch independente com seletor de jogo + botão `Ativar` direto na aba `⚡ Turbo`, validação real pós-troca + aliases de processo; aba `🎯 Mira` redesenhada em 3 sub-abas (`Achar Sens`, `Converter`, `Sensor`) com persistência, PSA com Empate/Desfazer, Mini Arena `AimArenaWindow` (Overshoot/Undershoot), conversão `cm/360°` vs `MDH 0%`, Polling Rate com Jitter P99 + Sparkline (zero alocação), DPI Real por tecla `Espaço` (10/20/30 cm), Ângulo da Pegada, Aceleração Oculta e Guardião `6/11`.
 - **`v2.3.1`** (2026-12-14): Card de Auto-Stretch movido para o topo da aba `⚡ Turbo` com `ComboBox` escuros (`DarkComboBoxStyle`), Verificador de Prontidão Valorant/CS2 (detecta `bShouldLetterbox=True` e `FullscreenMode=0` em modo somente-leitura) e cache-buster no `UpdateService`.
+- **`v2.4.0`** (2026-12-14): Simplicidade extrema — Calibração Automática de Sensibilidade (`AutoSensWizardWindow`, ~35s em 3 etapas sem sair do jogo nem mudar DPI), 4 Resoluções Pré-Definidas em 1 clique no topo do `⚡ Turbo` (`GetRecommendedPresets`, resposta de 2,5s) e aba `🎯 Mira` reorganizada em `✨ Fácil | 🔄 Outros Jogos | ⚙️ Avançado`.
 
 ## 5. Sessão Atual (2026-12-14)
 - Módulo Auto-Stretch Real por Jogo implementado na `v2.1.0` sobre todas as correções de DWM/180Hz da `v2.0.2`.
