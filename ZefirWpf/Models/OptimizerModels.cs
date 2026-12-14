@@ -96,6 +96,18 @@ public sealed class GameProfile
     public bool CloseBloatApps { get; set; } = true;
     public bool BoostPriority { get; set; } = false;
     public bool UseHighResTimer { get; set; } = false;
+    public string StretchResolution { get; set; } = ""; // ex: "1440x1080@144" ou "" = nativa
+}
+
+public sealed class DisplayModeOption
+{
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public int RefreshHz { get; init; }
+    public required string AspectLabel { get; init; }
+    public bool IsPopularStretched { get; init; }
+    public string Key => $"{Width}x{Height}@{RefreshHz}";
+    public string DisplayLabel => $"{Width}×{Height} ({AspectLabel}) • {RefreshHz} Hz";
 }
 
 public sealed class DiagnosticCheckItem

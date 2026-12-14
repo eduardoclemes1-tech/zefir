@@ -1,0 +1,335 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Zefir.Models;
+
+namespace Zefir.Services;
+
+/// <summary>
+/// Auto-Stretch Real por Jogo (100% nativo via ChangeDisplaySettingsExW / EnumDisplaySettingsW):
+/// - Lista apenas resoluções e taxas de Hz reais suportadas pelo monitor/driver.
+/// - Usa CDS_FULLSCREEN (mudança temporária sem gravar no Registro: se o PC reiniciar, volta à nativa).
+/// - Aplica ao abrir o jogo e restaura SOMENTE ao fechar o jogo (Alt+Tab instantâneo sem piscar em Janela Sem Borda).
+/// - Zero injeção de DLL, zero toque em processos/arquivos de jogo, 0% risco anti-cheat.
+/// </summary>
+public static class DisplayStretchService
+{
+    private const int EnumCurrentSettings = -1;
+    private const int EnumRegistrySettings = -2;
+    private const uint DmBitsPerPel = 0x00040000;
+    private const uint DmPelsWidth = 0x00080000;
+    private const uint DmPelsHeight = 0x00100000;
+    private const uint DmDisplayFrequency = 0x00400000;
+    private const uint CdsTest = 0x00000002;
+    private const uint CdsFullscreen = 0x00000004;
+    private const int DispChangeSuccessful = 0;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DevModeW
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public ushort dmSpecVersion;
+        public ushort dmDriverVersion;
+        public ushort dmSize;
+        public ushort dmDriverExtra;
+        public uint dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public uint dmDisplayOrientation;
+        public uint dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public ushort dmLogPixels;
+        public uint dmBitsPerPel;
+        public uint dmPelsWidth;
+        public uint dmPelsHeight;
+        public uint dmDisplayFlags;
+        public uint dmDisplayFrequency;
+        public uint dmICMMethod;
+        public uint dmICMIntent;
+        public uint dmMediaType;
+        public uint dmDitherType;
+        public uint dmReserved1;
+        public uint dmReserved2;
+        public uint dmPanningWidth;
+        public uint dmPanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string? lpszDeviceName, int iModeNum, ref DevModeW lpDevMode);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ChangeDisplaySettingsExW(
+        string? lpszDeviceName,
+        ref DevModeW lpDevMode,
+        IntPtr hwnd,
+        uint dwFlags,
+        IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsExW")]
+    private static extern int ChangeDisplaySettingsExResetW(
+        string? lpszDeviceName,
+        IntPtr lpDevMode,
+        IntPtr hwnd,
+        uint dwFlags,
+        IntPtr lParam);
+
+    private static readonly object Sync = new();
+    private static DevModeW? _savedNativeMode;
+
+    public static bool IsStretched { get; private set; }
+    public static string? ActiveStretchLabel { get; private set; }
+
+    private static readonly HashSet<string> PopularStretchedResolutions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "1440x1080", "1280x960", "1280x1024", "1080x1080",
+        "1680x1050", "1600x1080", "1720x1080", "1440x900",
+        "1152x864", "1024x768", "1920x1440", "1350x1080", "1568x1080"
+    };
+
+    public static (int Width, int Height, int Hz) GetCurrentDisplayMode()
+    {
+        try
+        {
+            var dm = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
+            if (EnumDisplaySettingsW(null, EnumCurrentSettings, ref dm))
+            {
+                return ((int)dm.dmPelsWidth, (int)dm.dmPelsHeight, (int)dm.dmDisplayFrequency);
+            }
+        }
+        catch { }
+        return (0, 0, 0);
+    }
+
+    public static string GetCurrentModeLabel()
+    {
+        var (w, h, hz) = GetCurrentDisplayMode();
+        if (w <= 0 || h <= 0) return "Desconhecida";
+        return $"{w}×{h} ({ComputeAspectLabel(w, h)}) @ {hz} Hz";
+    }
+
+    /// <summary>
+    /// Lista todas as resoluções reais suportadas pelo monitor principal (32-bit, >= 800x600),
+    /// sempre selecionando a maior taxa de atualização (Hz) de cada resolução e destacando
+    /// no topo as resoluções esticadas mais populares de FPS (4:3, 5:4, 1:1, 16:10).
+    /// </summary>
+    public static List<DisplayModeOption> GetSupportedModes()
+    {
+        var bestByRes = new Dictionary<(int W, int H), int>();
+        var (nativeW, nativeH, _) = GetRegistryNativeMode();
+
+        try
+        {
+            var dm = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
+            for (int i = 0; EnumDisplaySettingsW(null, i, ref dm); i++)
+            {
+                if (dm.dmBitsPerPel == 32 && dm.dmPelsWidth >= 800 && dm.dmPelsHeight >= 600 && dm.dmDisplayFrequency >= 50)
+                {
+                    var key = ((int)dm.dmPelsWidth, (int)dm.dmPelsHeight);
+                    int hz = (int)dm.dmDisplayFrequency;
+                    if (!bestByRes.TryGetValue(key, out int existingHz) || hz > existingHz)
+                    {
+                        bestByRes[key] = hz;
+                    }
+                }
+                dm.dmSize = (ushort)Marshal.SizeOf<DevModeW>();
+            }
+        }
+        catch { }
+
+        return bestByRes
+            .Where(kv => !(kv.Key.W == nativeW && kv.Key.H == nativeH)) // Nativa já é o padrão
+            .Select(kv =>
+            {
+                string resKey = $"{kv.Key.W}x{kv.Key.H}";
+                string aspect = ComputeAspectLabel(kv.Key.W, kv.Key.H);
+                bool popular = PopularStretchedResolutions.Contains(resKey) ||
+                               aspect is "4:3" or "5:4" or "1:1" or "16:10";
+                return new DisplayModeOption
+                {
+                    Width = kv.Key.W,
+                    Height = kv.Key.H,
+                    RefreshHz = kv.Value,
+                    AspectLabel = aspect,
+                    IsPopularStretched = popular
+                };
+            })
+            .OrderByDescending(m => PopularStretchedResolutions.Contains($"{m.Width}x{m.Height}"))
+            .ThenByDescending(m => m.IsPopularStretched)
+            .ThenByDescending(m => m.RefreshHz)
+            .ThenByDescending(m => m.Width)
+            .ToList();
+    }
+
+    public static (bool Ok, string Message) ApplyStretchMode(string modeKey)
+    {
+        if (string.IsNullOrWhiteSpace(modeKey))
+            return (false, "Nenhuma resolução selecionada.");
+
+        if (!TryParseModeKey(modeKey, out int targetW, out int targetH, out int targetHz))
+            return (false, $"Formato de resolução inválido: {modeKey}");
+
+        lock (Sync)
+        {
+            try
+            {
+                // Salva a resolução nativa atual antes da primeira troca
+                if (!IsStretched)
+                {
+                    var cur = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
+                    if (EnumDisplaySettingsW(null, EnumCurrentSettings, ref cur))
+                    {
+                        _savedNativeMode = cur;
+                    }
+                }
+
+                // Procura o DevModeW exato suportado pelo driver (maior Hz se targetHz == 0)
+                if (!TryFindExactDriverMode(targetW, targetH, targetHz, out DevModeW matched))
+                {
+                    return (false, $"Seu monitor/driver não lista {targetW}×{targetH}. Crie a resolução personalizada no Painel NVIDIA/AMD primeiro.");
+                }
+
+                matched.dmFields = DmPelsWidth | DmPelsHeight | DmBitsPerPel | DmDisplayFrequency;
+
+                // Valida com CDS_TEST antes de aplicar de verdade
+                int testRes = ChangeDisplaySettingsExW(null, ref matched, IntPtr.Zero, CdsTest, IntPtr.Zero);
+                if (testRes != DispChangeSuccessful)
+                {
+                    return (false, $"Driver recusou o modo {matched.dmPelsWidth}×{matched.dmPelsHeight} @ {matched.dmDisplayFrequency} Hz.");
+                }
+
+                // Aplica temporariamente (CDS_FULLSCREEN = não altera registro permanente do Windows)
+                int applyRes = ChangeDisplaySettingsExW(null, ref matched, IntPtr.Zero, CdsFullscreen, IntPtr.Zero);
+                if (applyRes != DispChangeSuccessful)
+                {
+                    return (false, "Não foi possível aplicar a resolução esticada.");
+                }
+
+                IsStretched = true;
+                ActiveStretchLabel = $"{matched.dmPelsWidth}×{matched.dmPelsHeight} @ {matched.dmDisplayFrequency} Hz";
+                return (true, $"Resolução esticada ativa: {ActiveStretchLabel}");
+            }
+            catch (Exception ex)
+            {
+                App.LogError("DisplayStretchService.ApplyStretchMode", ex);
+                return (false, "Erro ao alterar resolução do monitor.");
+            }
+        }
+    }
+
+    public static (bool Ok, string Message) RestoreNativeResolution()
+    {
+        lock (Sync)
+        {
+            try
+            {
+                int res;
+                if (_savedNativeMode.HasValue)
+                {
+                    var native = _savedNativeMode.Value;
+                    native.dmFields = DmPelsWidth | DmPelsHeight | DmBitsPerPel | DmDisplayFrequency;
+                    res = ChangeDisplaySettingsExW(null, ref native, IntPtr.Zero, 0, IntPtr.Zero);
+                }
+                else
+                {
+                    // Fallback seguro: restaura o padrão gravado no Registro do Windows
+                    res = ChangeDisplaySettingsExResetW(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
+                }
+
+                if (res != DispChangeSuccessful)
+                {
+                    ChangeDisplaySettingsExResetW(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
+                }
+
+                IsStretched = false;
+                ActiveStretchLabel = null;
+                _savedNativeMode = null;
+
+                return (true, $"Resolução nativa restaurada: {GetCurrentModeLabel()}");
+            }
+            catch (Exception ex)
+            {
+                App.LogError("DisplayStretchService.RestoreNativeResolution", ex);
+                return (false, "Não foi possível restaurar a resolução nativa.");
+            }
+        }
+    }
+
+    private static (int W, int H, int Hz) GetRegistryNativeMode()
+    {
+        try
+        {
+            var dm = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
+            if (EnumDisplaySettingsW(null, EnumRegistrySettings, ref dm))
+                return ((int)dm.dmPelsWidth, (int)dm.dmPelsHeight, (int)dm.dmDisplayFrequency);
+        }
+        catch { }
+        return GetCurrentDisplayMode();
+    }
+
+    private static bool TryFindExactDriverMode(int width, int height, int preferredHz, out DevModeW bestMode)
+    {
+        bestMode = default;
+        bool found = false;
+        uint bestHz = 0;
+
+        var dm = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
+        for (int i = 0; EnumDisplaySettingsW(null, i, ref dm); i++)
+        {
+            if (dm.dmBitsPerPel == 32 && dm.dmPelsWidth == width && dm.dmPelsHeight == height)
+            {
+                if (preferredHz > 0 && dm.dmDisplayFrequency == preferredHz)
+                {
+                    bestMode = dm;
+                    return true;
+                }
+                if (dm.dmDisplayFrequency > bestHz)
+                {
+                    bestHz = dm.dmDisplayFrequency;
+                    bestMode = dm;
+                    found = true;
+                }
+            }
+            dm.dmSize = (ushort)Marshal.SizeOf<DevModeW>();
+        }
+        return found;
+    }
+
+    private static bool TryParseModeKey(string key, out int w, out int h, out int hz)
+    {
+        w = h = hz = 0;
+        string[] atParts = key.Trim().Split('@', StringSplitOptions.RemoveEmptyEntries);
+        string[] dimParts = atParts[0].Split(new[] { 'x', 'X', '×' }, StringSplitOptions.RemoveEmptyEntries);
+        if (dimParts.Length != 2) return false;
+        if (!int.TryParse(dimParts[0].Trim(), out w) || !int.TryParse(dimParts[1].Trim(), out h)) return false;
+        if (atParts.Length >= 2) int.TryParse(atParts[1].Trim(), out hz);
+        return w >= 800 && h >= 600;
+    }
+
+    private static string ComputeAspectLabel(int w, int h)
+    {
+        if (h <= 0) return "";
+        double ratio = (double)w / h;
+        if (Math.Abs(ratio - 1.0) < 0.03) return "1:1";
+        if (Math.Abs(ratio - 1.25) < 0.03) return "5:4";
+        if (Math.Abs(ratio - 1.333) < 0.03) return "4:3";
+        if (Math.Abs(ratio - 1.6) < 0.03) return "16:10";
+        if (Math.Abs(ratio - 1.777) < 0.04) return "16:9";
+        if (Math.Abs(ratio - 2.333) < 0.08) return "21:9";
+        int g = Gcd(w, h);
+        return $"{w / g}:{h / g}";
+    }
+
+    private static int Gcd(int a, int b)
+    {
+        while (b != 0) { int t = b; b = a % b; a = t; }
+        return Math.Max(1, a);
+    }
+}

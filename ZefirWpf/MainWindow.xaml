@@ -371,6 +371,98 @@
                                     </StackPanel>
                                 </Border>
 
+                                <!-- Auto-Stretch Real por Jogo (Resolução Esticada para FPS) -->
+                                <Border Background="#661C1A28" BorderBrush="#448B5CF6" BorderThickness="1" CornerRadius="3" Padding="11,9" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Auto-Stretch Real (FPS)"
+                                                       Foreground="#DDD6FE"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <Button x:Name="ToggleStretchGuideBtn"
+                                                    Grid.Column="1"
+                                                    Content="Guia NVIDIA/AMD"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.2"
+                                                    Padding="7,2"
+                                                    Click="ToggleStretchGuideBtn_Click"/>
+                                        </Grid>
+
+                                        <TextBlock x:Name="CurrentDisplayModeText"
+                                                   Text="Tela atual: --"
+                                                   Foreground="#F4F4F8"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.2"
+                                                   FontWeight="SemiBold"
+                                                   Margin="0,0,0,3"/>
+
+                                        <TextBlock Text="Aplica a resolução esticada ao abrir o jogo e restaura SOMENTE ao fechar — garantindo Alt+Tab instantâneo sem piscar em Janela Sem Borda. Configure por jogo em Ajustes → Jogos monitorados."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.5"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,7"/>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="QuickStretchCycleBtn"
+                                                    Grid.Column="0"
+                                                    Content="Selecionar resolução..."
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.8"
+                                                    Height="26"
+                                                    Margin="0,0,4,0"
+                                                    ToolTip="Clique para alternar entre resoluções esticadas reais do seu monitor"
+                                                    Click="QuickStretchCycleBtn_Click"/>
+                                            <Button x:Name="QuickStretchTestBtn"
+                                                    Grid.Column="1"
+                                                    Content="Testar 10s"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.5"
+                                                    Height="26"
+                                                    Padding="7,2"
+                                                    Margin="0,0,4,0"
+                                                    Click="QuickStretchTestBtn_Click"/>
+                                            <Button x:Name="RestoreNativeResBtn"
+                                                    Grid.Column="2"
+                                                    Content="Nativa"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.5"
+                                                    Height="26"
+                                                    Padding="7,2"
+                                                    ToolTip="Restaurar resolução nativa agora"
+                                                    Click="RestoreNativeResBtn_Click"/>
+                                        </Grid>
+
+                                        <!-- Guia rápido de Escala Real (NVIDIA / AMD) -->
+                                        <Border x:Name="StretchGuideBox"
+                                                Visibility="Collapsed"
+                                                Background="#44100E1B"
+                                                BorderBrush="#24FFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="3"
+                                                Padding="8,6"
+                                                Margin="0,2,0,0">
+                                            <TextBlock Foreground="#C8C4DC" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap">
+                                                <Run Text="Para esticar de verdade sem barras pretas:" FontWeight="SemiBold" Foreground="#F4F4F8"/><LineBreak/>
+                                                <Run Text="• NVIDIA: Painel de Controle NVIDIA → Ajustar tamanho e posição da área de trabalho → Tela Inteira → Escala: GPU → marque 'Substituir modo de escala'."/><LineBreak/>
+                                                <Run Text="• AMD: Adrenalin → Jogos → Tela → Escala de GPU: Ativado → Modo de escala: Painel Completo."/><LineBreak/>
+                                                <Run Text="• No jogo (ex: Valorant/CS2): use Janela Sem Borda + escolha a resolução esticada no perfil desse jogo em Ajustes."/>
+                                            </TextBlock>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- Guardião de Setup (Anti-Reset de Atualizações do Windows) -->
                                 <Border Background="#661C1A28" BorderBrush="#3310B981" BorderThickness="1" CornerRadius="3" Padding="11,9" Margin="0,0,0,10">
                                     <StackPanel>
@@ -1028,7 +1120,32 @@
                                     </Grid>
                                     <CheckBox x:Name="ProfileCloseBloatCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Fechar apps de fundo neste jogo" Margin="0,0,0,6" Click="GameProfileOption_Click"/>
                                     <CheckBox x:Name="ProfileBoostPriorityCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Elevar prioridade de CPU (ignora anti-cheat)" Margin="0,0,0,6" Click="GameProfileOption_Click"/>
-                                    <CheckBox x:Name="ProfileHighResTimerCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Usar Timer 0,5 ms apenas neste jogo" Click="GameProfileOption_Click"/>
+                                    <CheckBox x:Name="ProfileHighResTimerCheck" Style="{StaticResource ModernCheckBoxStyle}" Content="Usar Timer 0,5 ms apenas neste jogo" Margin="0,0,0,7" Click="GameProfileOption_Click"/>
+
+                                    <TextBlock Text="Resolução Esticada (Auto-Stretch ao abrir • restaura ao fechar):" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.8" Margin="0,0,0,4"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="ProfileStretchCycleBtn"
+                                                Grid.Column="0"
+                                                Content="Nativa (não alterar)"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                FontSize="9.8"
+                                                Height="25"
+                                                Margin="0,0,5,0"
+                                                ToolTip="Clique para escolher a resolução esticada real deste jogo"
+                                                Click="ProfileStretchCycleBtn_Click"/>
+                                        <Button x:Name="ProfileStretchTestBtn"
+                                                Grid.Column="1"
+                                                Content="Testar 10s"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                FontSize="9.5"
+                                                Height="25"
+                                                Padding="7,2"
+                                                Click="ProfileStretchTestBtn_Click"/>
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 

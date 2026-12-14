@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.1.0] — 2026-12-14
+- **Auto-Stretch Real por Jogo (FPS):** novo serviço nativo (`ChangeDisplaySettingsExW` temporário com `CDS_FULLSCREEN`) que aplica a resolução esticada real do monitor (4:3, 5:4, 1:1, 16:10 na maior taxa de Hz) ao abrir o jogo e **restaura somente ao fechar o jogo** — garantindo Alt+Tab instantâneo sem piscadas em Janela Sem Borda.
+- **Teste Seguro de 10 segundos:** testa qualquer resolução esticada com reversão automática caso você não confirme (zero risco de tela preta).
+- **Perfis por Jogo + Bandeja:** configuração de resolução esticada individual por jogo em *Ajustes → Jogos monitorados*, guia rápido de escala NVIDIA/AMD e opção **"Restaurar resolução nativa"** no clique direito da bandeja.
+
 ## [2.0.2] — 2026-12-03
 - **Fix DWM 144Hz–240Hz / Windows 11:** substituído `ACCENT_ENABLE_ACRYLICBLURBEHIND (4)` por `ACCENT_ENABLE_BLURBEHIND (3)` e removida reaplicação redundante no `ShowFlyout`, eliminando travamentos de tela/cursor causados por stall no DWM.
 - **Monitor em segundo plano blindado:** trava de reentrância no `_bgMonitorTimer` (8 s), eliminação da varredura pesada de disco no boot minimizado (`--minimized`) e checagem de tela cheia apenas quando o agendamento de limpeza vence.

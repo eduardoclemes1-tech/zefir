@@ -33,6 +33,7 @@ public sealed class TrayService : IDisposable
         Func<string> getActiveScenario,
         Action onQuickClean,
         Action onOptimizeRam,
+        Action onRestoreResolution,
         Action onToggleAutostart,
         Func<bool> isGameMode,
         Func<bool> isAutostart,
@@ -79,6 +80,7 @@ public sealed class TrayService : IDisposable
 
         menu.Items.Add("Limpeza rápida agora", null, (_, _) => onQuickClean());
         menu.Items.Add("Otimizar memória RAM", null, (_, _) => onOptimizeRam());
+        menu.Items.Add("Restaurar resolução nativa", null, (_, _) => onRestoreResolution());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         _autostartItem = new Forms.ToolStripMenuItem("Iniciar com o Windows")

@@ -249,6 +249,12 @@ public sealed class GameModeService
             AdvancedTweaksService.EnableHighPrecisionTimer();
         }
 
+        // Auto-Stretch Real por Jogo: aplica UMA VEZ ao abrir e só restaura ao fechar (Alt+Tab instantâneo em Janela Sem Borda)
+        if (profile != null && !string.IsNullOrWhiteSpace(profile.StretchResolution))
+        {
+            DisplayStretchService.ApplyStretchMode(profile.StretchResolution);
+        }
+
         // Sincronizações opcionais com outros softwares (somente se o usuário ativou)
         if (_settings.Settings.SyncWithMixers)
         {
@@ -290,6 +296,10 @@ public sealed class GameModeService
 
     public GameModeResult Deactivate()
     {
+        if (DisplayStretchService.IsStretched)
+        {
+            DisplayStretchService.RestoreNativeResolution();
+        }
         AdvancedTweaksService.DisableHighPrecisionTimer();
         CpuTopologyService.RestoreAllAffinities();
         EcoQosService.RestoreAllEcoQos();

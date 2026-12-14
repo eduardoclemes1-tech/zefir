@@ -47,12 +47,18 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _healthTimer;
     private readonly DispatcherTimer _bgMonitorTimer;
     private readonly DispatcherTimer _settingsSaveTimer;
+    private readonly DispatcherTimer _stretchTestTimer;
 
     private List<CleanupCategory> _categories = new();
     private List<StartupEntry> _startupEntries = new();
     private List<TweakItem> _tweaks = new();
     private List<AdvancedTweakItem> _advancedTweaks = new();
     private List<SetupDriftItem> _currentDrifts = new();
+    private List<DisplayModeOption> _displayModes = new();
+    private int _quickStretchIndex;
+    private int _stretchTestSecondsLeft;
+    private bool _isStretchTesting;
+    private string _selectedProfileStretchKey = "";
 
     private string _activeTab = "turbo";
     private string _advancedFilter = "all";
@@ -95,6 +101,7 @@ public partial class MainWindow : Window
             getActiveScenario: () => _gameMode.ActiveScenario,
             onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
             onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
+            onRestoreResolution: () => Dispatcher.Invoke(RestoreNativeResolutionAction),
             onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
             isGameMode: () => _gameMode.IsActive,
             isAutostart: WindowsThemeService.IsAutostartEnabled,
@@ -129,6 +136,11 @@ public partial class MainWindow : Window
             _settingsSaveTimer.Stop();
             _settings.SaveSettings();
         };
+
+        _stretchTestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _stretchTestTimer.Tick += OnStretchTestTimerTick;
+        _displayModes = DisplayStretchService.GetSupportedModes();
+        UpdateQuickStretchButtonUi();
 
         SourceInitialized += (_, _) => WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
         Deactivated += OnWindowDeactivated;
@@ -563,6 +575,7 @@ public partial class MainWindow : Window
         {
             PowerPlanText.Text = $"Plano atual: {_gameMode.GetActivePowerPlanName()}";
         }
+        CurrentDisplayModeText.Text = $"Tela atual: {DisplayStretchService.GetCurrentModeLabel()}";
         UpdateScenarioButtons();
     }
 
@@ -718,6 +731,127 @@ public partial class MainWindow : Window
     private void DismissPostMatchBtn_Click(object sender, RoutedEventArgs e)
     {
         PostMatchReportCard.Visibility = Visibility.Collapsed;
+    }
+
+    private void ToggleStretchGuideBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = StretchGuideBox.Visibility != Visibility.Visible;
+        StretchGuideBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToggleStretchGuideBtn.Content = show ? "Ocultar Guia" : "Guia NVIDIA/AMD";
+    }
+
+    private void UpdateQuickStretchButtonUi()
+    {
+        CurrentDisplayModeText.Text = $"Tela atual: {DisplayStretchService.GetCurrentModeLabel()}";
+        if (_displayModes.Count == 0)
+        {
+            QuickStretchCycleBtn.Content = "Nenhum modo extra detectado";
+            QuickStretchTestBtn.IsEnabled = false;
+            return;
+        }
+        _quickStretchIndex = Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1);
+        QuickStretchCycleBtn.Content = _displayModes[_quickStretchIndex].DisplayLabel;
+        QuickStretchTestBtn.IsEnabled = true;
+    }
+
+    private void QuickStretchCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_displayModes.Count == 0) return;
+        _quickStretchIndex = (_quickStretchIndex + 1) % _displayModes.Count;
+        UpdateQuickStretchButtonUi();
+    }
+
+    private void QuickStretchTestBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_displayModes.Count == 0) return;
+        var mode = _displayModes[Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1)];
+        StartStretchTest10s(mode.Key, keepIfConfirmed: true);
+    }
+
+    private void RestoreNativeResBtn_Click(object sender, RoutedEventArgs e)
+        => RestoreNativeResolutionAction();
+
+    private void RestoreNativeResolutionAction()
+    {
+        _stretchTestTimer.Stop();
+        _isStretchTesting = false;
+        var (ok, msg) = DisplayStretchService.RestoreNativeResolution();
+        UpdateQuickStretchButtonUi();
+        if (ok) ActivityLogService.Record("Resolução", msg);
+        _osd.ShowMessage(ok ? "\uE7F4" : "\uE7BA", msg);
+    }
+
+    private void StartStretchTest10s(string modeKey, bool keepIfConfirmed)
+    {
+        var (ok, msg) = DisplayStretchService.ApplyStretchMode(modeKey);
+        if (!ok)
+        {
+            _osd.ShowMessage("\uE7BA", msg);
+            return;
+        }
+
+        UpdateQuickStretchButtonUi();
+        _isStretchTesting = true;
+        _stretchTestSecondsLeft = 10;
+
+        ShowCustomConfirmModal(
+            title: $"Teste Seguro: {DisplayStretchService.ActiveStretchLabel}",
+            badges: "Reversão automática em 10s  •  Sem risco de tela preta",
+            whatItDoes: keepIfConfirmed
+                ? "A resolução esticada está aplicada temporariamente agora. Se ficar boa no seu monitor, clique em 'Manter' (ou 'Cancelar' para voltar à nativa)."
+                : "Testando a resolução configurada para este jogo. Clique em 'Aprovar e Voltar' para salvar e devolver sua área de trabalho à resolução nativa.",
+            benefits: "• A resolução é aplicada 1 única vez quando o jogo abre e restaurada automaticamente ao fechar (Alt+Tab instantâneo em Janela Sem Borda).",
+            drawbacks: "• Se a imagem ficar fora de escala ou com barras pretas, aguarde a contagem ou clique em Cancelar — o Zefir reverte sozinho. Confira também o Guia NVIDIA/AMD.",
+            confirmLabel: keepIfConfirmed ? "Manter (10s)" : "Ficou ótimo! (10s)",
+            onConfirmAsync: () =>
+            {
+                _stretchTestTimer.Stop();
+                _isStretchTesting = false;
+                if (!keepIfConfirmed)
+                {
+                    DisplayStretchService.RestoreNativeResolution();
+                    UpdateQuickStretchButtonUi();
+                    _osd.ShowMessage("\uE73E", "Resolução esticada aprovada para o jogo!");
+                }
+                else
+                {
+                    ActivityLogService.Record("Resolução", $"Auto-Stretch aplicado manualmente ({DisplayStretchService.ActiveStretchLabel})");
+                    _osd.ShowMessage("\uE7F4", $"Esticada ativa: {DisplayStretchService.ActiveStretchLabel}");
+                }
+                return Task.CompletedTask;
+            });
+
+        _stretchTestTimer.Start();
+    }
+
+    private void OnStretchTestTimerTick(object? sender, EventArgs e)
+    {
+        if (!_isStretchTesting)
+        {
+            _stretchTestTimer.Stop();
+            return;
+        }
+
+        _stretchTestSecondsLeft--;
+        if (_stretchTestSecondsLeft <= 0)
+        {
+            CancelStretchTestAndRevert();
+        }
+        else
+        {
+            AdvModalBadgesText.Text = $"Reversão automática em {_stretchTestSecondsLeft}s  •  Sem risco de tela preta";
+        }
+    }
+
+    private void CancelStretchTestAndRevert()
+    {
+        _stretchTestTimer.Stop();
+        if (!_isStretchTesting) return;
+        _isStretchTesting = false;
+        CloseAdvancedWarningModal();
+        DisplayStretchService.RestoreNativeResolution();
+        UpdateQuickStretchButtonUi();
+        _osd.ShowMessage("\uE777", "Teste encerrado — resolução nativa restaurada");
     }
 
     private async void SaveSetupSnapshotBtn_Click(object sender, RoutedEventArgs e)
@@ -1884,6 +2018,11 @@ public partial class MainWindow : Window
 
     private void AdvModalCancelBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_isStretchTesting)
+        {
+            CancelStretchTestAndRevert();
+            return;
+        }
         CloseAdvancedWarningModal();
     }
 
@@ -1892,6 +2031,14 @@ public partial class MainWindow : Window
         var customAction = _pendingCustomConfirmAction;
         var item = _pendingAdvancedTweak;
         var toggle = _pendingAdvancedToggle;
+
+        // Se o usuário confirmou o teste de resolução, desarma a reversão automática antes de fechar o modal
+        if (_isStretchTesting)
+        {
+            _stretchTestTimer.Stop();
+            _isStretchTesting = false;
+        }
+
         CloseAdvancedWarningModal();
 
         if (customAction != null)
@@ -1921,6 +2068,13 @@ public partial class MainWindow : Window
 
     private void CloseAdvancedWarningModal()
     {
+        if (_isStretchTesting)
+        {
+            _stretchTestTimer.Stop();
+            _isStretchTesting = false;
+            DisplayStretchService.RestoreNativeResolution();
+            UpdateQuickStretchButtonUi();
+        }
         AdvancedWarningOverlay.Visibility = Visibility.Collapsed;
         _pendingAdvancedTweak = null;
         _pendingAdvancedToggle = null;
@@ -2311,11 +2465,60 @@ public partial class MainWindow : Window
         ProfileCloseBloatCheck.IsChecked = prof?.CloseBloatApps ?? _settings.Settings.GameModeCloseBloatApps;
         ProfileBoostPriorityCheck.IsChecked = prof?.BoostPriority ?? _settings.Settings.GameModeBoostPriority;
         ProfileHighResTimerCheck.IsChecked = prof?.UseHighResTimer ?? _settings.Settings.AdvancedHighPrecisionTimer;
+        _selectedProfileStretchKey = prof?.StretchResolution ?? "";
+        UpdateProfileStretchButtonUi();
         GameProfileEditorCard.Visibility = Visibility.Visible;
         RenderProcessTagLists();
     }
 
+    private void UpdateProfileStretchButtonUi()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedProfileStretchKey))
+        {
+            ProfileStretchCycleBtn.Content = "Nativa (não alterar)";
+            ProfileStretchTestBtn.IsEnabled = false;
+            return;
+        }
+        var found = _displayModes.FirstOrDefault(m => m.Key.Equals(_selectedProfileStretchKey, StringComparison.OrdinalIgnoreCase));
+        ProfileStretchCycleBtn.Content = found?.DisplayLabel ?? _selectedProfileStretchKey;
+        ProfileStretchTestBtn.IsEnabled = true;
+    }
+
+    private void ProfileStretchCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_selectedProfileGame)) return;
+        if (_displayModes.Count == 0)
+        {
+            StatusText.Text = "Nenhuma resolução extra encontrada no monitor";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_selectedProfileStretchKey))
+        {
+            _selectedProfileStretchKey = _displayModes[0].Key;
+        }
+        else
+        {
+            int idx = _displayModes.FindIndex(m => m.Key.Equals(_selectedProfileStretchKey, StringComparison.OrdinalIgnoreCase));
+            _selectedProfileStretchKey = (idx < 0 || idx + 1 >= _displayModes.Count) ? "" : _displayModes[idx + 1].Key;
+        }
+
+        UpdateProfileStretchButtonUi();
+        SaveSelectedGameProfile();
+    }
+
+    private void ProfileStretchTestBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_selectedProfileStretchKey)) return;
+        StartStretchTest10s(_selectedProfileStretchKey, keepIfConfirmed: false);
+    }
+
     private void GameProfileOption_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSelectedGameProfile();
+    }
+
+    private void SaveSelectedGameProfile()
     {
         if (string.IsNullOrEmpty(_selectedProfileGame)) return;
 
@@ -2323,7 +2526,8 @@ public partial class MainWindow : Window
         {
             CloseBloatApps = ProfileCloseBloatCheck.IsChecked == true,
             BoostPriority = ProfileBoostPriorityCheck.IsChecked == true,
-            UseHighResTimer = ProfileHighResTimerCheck.IsChecked == true
+            UseHighResTimer = ProfileHighResTimerCheck.IsChecked == true,
+            StretchResolution = _selectedProfileStretchKey
         };
 
         _settings.Settings.GameProfiles[_selectedProfileGame] = profile;
@@ -2337,6 +2541,7 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrEmpty(_selectedProfileGame)) return;
         _settings.Settings.GameProfiles.Remove(_selectedProfileGame);
+        _selectedProfileStretchKey = "";
         _settings.SaveSettings();
         SelectGameProfile(_selectedProfileGame);
         StatusText.Text = $"{_selectedProfileGame} voltou ao padrão global";
@@ -2996,8 +3201,11 @@ public partial class MainWindow : Window
         {
             SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            _stretchTestTimer.Stop();
+            _isStretchTesting = false;
             _forensics.StopSession(saveReport: false);
             if (_gameMode.IsActive || _gameMode.ActiveScenario != "normal") _gameMode.Deactivate();
+            if (DisplayStretchService.IsStretched) DisplayStretchService.RestoreNativeResolution();
             AdvancedTweaksService.DisableHighPrecisionTimer();
             CpuTopologyService.RestoreAllAffinities();
             EcoQosService.RestoreAllEcoQos();
