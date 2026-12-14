@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco Acrylic real (`SetWindowCompositionAttribute`), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases.
-- **Versão atual:** `v2.1.0` (tag `v2.1.0`)
+- **Versão atual:** `v2.2.0` (tag `v2.2.0`)
 
 ## 2. Arquitetura (`ZefirWpf/`)
 - `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), handler global de erros, versão do app (`AppVersion`).
@@ -31,6 +31,8 @@
   - `SetupGuardianService.cs` — Guardião de Setup Anti-Reset (snapshot de Hz, Game DVR, Modo de Jogo, Fast Startup e GPOs com detecção automática de regressões do Windows Update e restauração em 1 clique).
   - `BenchmarkAndXRayService.cs` — Termômetro de Fluidez (Jitter do agendador + sparkline), Raio-X de Rede Gamer (alerta de cabo 100 Mbps + Jitter/Perda + sparkline) e Zefir Score Pessoal (Antes vs. Depois).
   - `DisplayStretchService.cs` — Auto-Stretch Real por Jogo via `EnumDisplaySettingsW` + `ChangeDisplaySettingsExW` (`CDS_FULLSCREEN` temporário sem gravar no Registro). Aplica uma vez ao abrir o jogo e restaura SOMENTE ao fechar o jogo (Alt+Tab instantâneo sem piscadas em Janela Sem Borda), com teste seguro de 10s (reversão automática) e atalho de restauração na bandeja.
+  - `SensitivityLabService.cs` — Motor matemático puro de sensibilidade FPS: `cm/360°`, conversão exata entre 7 FPS, verificador Anti Pixel-Skipping + sugestão 1600 DPI, matemática de resolução esticada (`k`, `m_yaw`, `Focal Length 0%`) e Assistente PSA (busca binária em 7 rodadas).
+  - `RawMouseLabService.cs` — Laboratório nativo de mouse via `WM_INPUT` (apenas focado na janela do Zefir, zero hook global / 0% risco anti-cheat): Polling Rate real (Hz), Calibrador de DPI Real (10 cm) e Auditoria/Calibração 6/11 (1:1) do Windows.
   - `ActivityLogService.cs` — Histórico transparente de ações do Zefir (`%APPDATA%\Zefir\history.json`).
   - `SystemHealthService.cs` — Telemetria de RAM/Disco e `EmptyWorkingSet` protegido.
   - `SettingsService.cs` — Persistência e migração de configurações em `%APPDATA%\Zefir`.
@@ -60,6 +62,7 @@
 - **`v2.0.1`** (2026-12-03): Polimento final — filtros rápidos no Modo Avançado (`Todos | Jogos & HW | Políticas GPO | Manutenção`), submenu de Cenários do PC direto no ícone da bandeja (`TrayService`), `README.md` v2.0 e `CHANGELOG.md`.
 - **`v2.0.2`** (2026-12-03): Correção definitiva de travamento de tela/cursor e gargalos — substituição de `ACCENT_ENABLE_ACRYLICBLURBEHIND (4)` por `ACCENT_ENABLE_BLURBEHIND (3)` (elimina stall do DWM em 144–240Hz/Windows 11), trava de reentrância no `_bgMonitorTimer` (8s) sem scan no boot minimizado, `GetForegroundProcessName()` nativo zero-alocação/zero-atrito com anti-cheats, `ForensicBlackBoxService` usando `GetRamSnapshot()` (zero `DriveInfo` a cada 2s) com `FindTopNonGameCulprit()` fora do lock, e `LoadAdvancedTweaks` assíncrono com cache de varredura PCI.
 - **`v2.1.0`** (2026-12-14): Auto-Stretch Real por Jogo (`DisplayStretchService`) — troca temporária (`CDS_FULLSCREEN`) para resoluções esticadas reais do monitor (4:3, 5:4, 1:1, 16:10) na maior taxa de Hz ao abrir o jogo, restaurando SOMENTE ao fechar o jogo (zero piscada no Alt+Tab em Janela Sem Borda), com teste seguro de 10s com reversão automática, guia NVIDIA/AMD e restauração de emergência na bandeja.
+- **`v2.2.0`** (2026-12-14): Nova 5ª aba **`🎯 Mira` (Laboratório Matemático de Sensibilidade)** — Auditoria/Calibração 1:1 do Windows (`6/11` + Aceleração OFF), Calculadora Universal (`cm/360°`, `eDPI`, Anti Pixel-Skipping, equivalente `1600 DPI`, fator de resolução esticada, `Focal Length 0%` e conversão entre 7 FPS), Assistente PSA (busca binária matemática em 7 rodadas) e Laboratório `Raw Input` (Polling Rate Hz ao vivo + Calibrador de DPI Real em 10 cm, zero hook global).
 
 ## 5. Sessão Atual (2026-12-14)
 - Módulo Auto-Stretch Real por Jogo implementado na `v2.1.0` sobre todas as correções de DWM/180Hz da `v2.0.2`.

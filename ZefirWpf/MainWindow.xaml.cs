@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private readonly CleanerService _cleaner = new();
     private readonly GameModeService _gameMode;
     private readonly ForensicBlackBoxService _forensics = new();
+    private readonly RawMouseLabService _rawMouse = new();
     private readonly HotkeyService _hotkey = new();
     private readonly TrayService _tray;
     private readonly OsdWindow _osd = new();
@@ -59,6 +60,10 @@ public partial class MainWindow : Window
     private int _stretchTestSecondsLeft;
     private bool _isStretchTesting;
     private string _selectedProfileStretchKey = "";
+    private int _aimGameIndex;
+    private int _aimStretchIndex = 2; // 4:3 por padrão
+    private SensitivityLabService.PsaSession? _psaSession;
+    private DateTime _lastRawMouseUiUpdateUtc = DateTime.MinValue;
 
     private string _activeTab = "turbo";
     private string _advancedFilter = "all";
@@ -141,6 +146,7 @@ public partial class MainWindow : Window
         _stretchTestTimer.Tick += OnStretchTestTimerTick;
         _displayModes = DisplayStretchService.GetSupportedModes();
         UpdateQuickStretchButtonUi();
+        _rawMouse.SampleUpdated += OnRawMouseSampleUpdated;
 
         SourceInitialized += (_, _) => WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
         Deactivated += OnWindowDeactivated;
@@ -388,6 +394,7 @@ public partial class MainWindow : Window
         if (!_isVisible) return;
         _isVisible = false;
         _recordingHotkeyId = 0;
+        StopRawMouseTest();
         CloseAdvancedWarningModal();
         _healthTimer.Stop();
 
@@ -511,14 +518,25 @@ public partial class MainWindow : Window
 
     private void SwitchTab(string tab)
     {
+        if (_activeTab == "aim" && tab != "aim")
+        {
+            StopRawMouseTest();
+        }
+
         _activeTab = tab;
         TurboTabPanel.Visibility = tab == "turbo" ? Visibility.Visible : Visibility.Collapsed;
+        AimTabPanel.Visibility = tab == "aim" ? Visibility.Visible : Visibility.Collapsed;
         CleanTabPanel.Visibility = tab == "clean" ? Visibility.Visible : Visibility.Collapsed;
         BootTabPanel.Visibility = tab == "boot" ? Visibility.Visible : Visibility.Collapsed;
         TweaksTabPanel.Visibility = tab == "tweaks" ? Visibility.Visible : Visibility.Collapsed;
         UpdateNavStyles();
 
-        if (tab == "clean")
+        if (tab == "aim")
+        {
+            RefreshMouseAuditUi();
+            RecalculateSensitivityUi();
+        }
+        else if (tab == "clean")
         {
             RenderCategoriesList();
             if (!_hasScannedOnce) _ = RefreshScanAsync();
@@ -535,7 +553,7 @@ public partial class MainWindow : Window
 
     private void UpdateNavStyles()
     {
-        var tabs = new[] { NavTurboBtn, NavCleanBtn, NavBootBtn, NavTweaksBtn };
+        var tabs = new[] { NavTurboBtn, NavAimBtn, NavCleanBtn, NavBootBtn, NavTweaksBtn };
         var activeBg = CreateFrozenBrush(_theme.Accent);
 
         foreach (var btn in tabs)
@@ -544,6 +562,242 @@ public partial class MainWindow : Window
             btn.Background = active ? activeBg : Brushes.Transparent;
             btn.Foreground = active ? PrimaryTextBrush : MutedTextBrush;
         }
+    }
+
+    // ==================== TAB 2: LABORATÓRIO MATEMÁTICO DE MIRA ====================
+
+    private void RefreshMouseAuditUi()
+    {
+        var (speed, accel) = RawMouseLabService.AuditWindowsMouseSettings();
+        bool isPerfect = speed == 10 && !accel;
+        MouseAuditStatusText.Text = isPerfect
+            ? "✓ Ponteiro 6/11 (escala 1:1) • Aceleração OFF (Perfeito!)"
+            : $"⚠️ Ponteiro em {speed}/20 (ideal: 10 = 6/11) • Aceleração: {(accel ? "ON" : "OFF")}";
+        MouseAuditStatusText.Foreground = isPerfect ? EmeraldBrush : AmberBrush;
+    }
+
+    private void FixMouse1To1Btn_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, msg) = RawMouseLabService.EnforceWindowsMouse1To1();
+        RefreshMouseAuditUi();
+        if (ok) ActivityLogService.Record("Mira", msg);
+        _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
+    }
+
+    private void AimGameCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _aimGameIndex = (_aimGameIndex + 1) % SensitivityLabService.Games.Count;
+        AimGameCycleBtn.Content = SensitivityLabService.Games[_aimGameIndex].Name;
+        RecalculateSensitivityUi();
+    }
+
+    private void AimStretchCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _aimStretchIndex = (_aimStretchIndex + 1) % SensitivityLabService.StretchRatios.Count;
+        AimStretchCycleBtn.Content = $"Proporção: {SensitivityLabService.StretchRatios[_aimStretchIndex].Label}";
+        RecalculateSensitivityUi();
+    }
+
+    private void CalculateSensBtn_Click(object sender, RoutedEventArgs e)
+        => RecalculateSensitivityUi();
+
+    private void RecalculateSensitivityUi()
+    {
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        var stretch = SensitivityLabService.StretchRatios[Math.Clamp(_aimStretchIndex, 0, SensitivityLabService.StretchRatios.Count - 1)];
+
+        AimGameCycleBtn.Content = game.Name;
+        AimStretchCycleBtn.Content = $"Proporção: {stretch.Label}";
+
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
+        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+
+        var (curW, _, _) = DisplayStretchService.GetCurrentDisplayMode();
+        var res = SensitivityLabService.Analyze(game.Id, dpi, sens, curW > 0 ? curW : 1920, stretch.Ratio);
+
+        AimCm360Text.Text = $"{res.CmPer360:0.0} cm/360°  •  eDPI: {res.Edpi:0}";
+        AimZoneText.Text = res.BiomechanicalZone;
+        AimZoneText.Foreground = res.CmPer360 is >= 24.0 and <= 55.0 ? EmeraldBrush : AmberBrush;
+
+        if (res.HasPixelSkipping)
+        {
+            AimPixelSkipText.Foreground = AmberBrush;
+            AimPixelSkipText.Text =
+                $"⚠️ Pixel Skipping detectado ({res.CountsPerPixel:0.00} counts/px)! Use 1600 DPI × {res.Suggested1600DpiSens:0.000} para zerar pulo de pixel e reduzir latência.";
+        }
+        else if (dpi < 1200)
+        {
+            AimPixelSkipText.Foreground = SecondaryTextBrush;
+            AimPixelSkipText.Text =
+                $"✓ Sem pixel skipping ({res.CountsPerPixel:0.0} counts/px). Dica pró: 1600 DPI × {res.Suggested1600DpiSens:0.000} mantém {res.CmPer360:0.0} cm/360° com ~4ms menos input lag.";
+        }
+        else
+        {
+            AimPixelSkipText.Foreground = EmeraldBrush;
+            AimPixelSkipText.Text = $"✓ Granularidade ótima ({res.CountsPerPixel:0.0} counts/px) • zero pixel skipping!";
+        }
+
+        AimStretchMathText.Text = res.StretchVisualSpeedPct > 0.5
+            ? $"Esticado ({stretch.Label}): eixo X parece +{res.StretchVisualSpeedPct:0.0}% mais rápido (m_yaw 1:1 opcional CS2: {res.CompensatedCs2MYaw:0.0000} • Zoom 1:1: {res.Cs2FocalLengthZoom:0.0000})."
+            : $"Tela 16:9 nativa (X e Y 1:1 • Zoom Focal 0% CS2: {res.Cs2FocalLengthZoom:0.0000}).";
+
+        AimConversionsText.Text = string.Join("\n", res.Conversions.Select(c => $"{c.GameName,-15}: {c.Sens:0.000}"));
+    }
+
+    private void PsaStartBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
+        if (!TryParseInvariantDouble(PsaMousepadInput.Text, out double padCm) || padCm < 12) padCm = 40;
+
+        double baseSens = SensitivityLabService.ComputeBaseSensFromMousepad(game.Id, dpi, padCm);
+        _psaSession = new SensitivityLabService.PsaSession(game.Id, dpi, baseSens);
+        PsaActiveBox.Visibility = Visibility.Visible;
+        PsaChoiceGrid.Visibility = Visibility.Visible;
+        UpdatePsaUi();
+    }
+
+    private void PsaChooseLowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_psaSession == null) return;
+        _psaSession.Choose(choseHigh: false);
+        UpdatePsaUi();
+    }
+
+    private void PsaChooseHighBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_psaSession == null) return;
+        _psaSession.Choose(choseHigh: true);
+        UpdatePsaUi();
+    }
+
+    private void UpdatePsaUi()
+    {
+        if (_psaSession == null) return;
+        var game = SensitivityLabService.GetGame(_psaSession.GameId);
+
+        if (_psaSession.IsFinished)
+        {
+            double finalSens = _psaSession.BaseSens;
+            double finalCm = (360.0 * 2.54) / (_psaSession.Dpi * finalSens * game.Yaw);
+            PsaRoundText.Text = $"✓ PSA Concluído ({game.Name})!";
+            PsaInstructionText.Text =
+                $"Sensibilidade ideal convergida (±1%): {finalSens:0.000} @ {_psaSession.Dpi:0} DPI ({finalCm:0.1} cm/360°). Já preenchida na calculadora acima!";
+            PsaChoiceGrid.Visibility = Visibility.Collapsed;
+
+            AimSensInput.Text = finalSens.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+            RecalculateSensitivityUi();
+            ActivityLogService.Record("Mira PSA", $"{game.Name}: {finalSens:0.000} ({finalCm:0.1} cm/360°)");
+            _osd.ShowMessage("\uE73E", $"PSA concluído: {finalSens:0.000} ({finalCm:0.1} cm/360°)");
+            return;
+        }
+
+        double lowCm = (360.0 * 2.54) / (_psaSession.Dpi * _psaSession.LowSens * game.Yaw);
+        double highCm = (360.0 * 2.54) / (_psaSession.Dpi * _psaSession.HighSens * game.Yaw);
+
+        PsaRoundText.Text = $"Rodada {_psaSession.CurrentRound} de {_psaSession.TotalRounds} • Base atual: {_psaSession.BaseSens:0.000}";
+        PsaInstructionText.Text =
+            "Teste as duas no treino (strafe A/D mirando num ponto fixo) e clique na que grudou mais natural:";
+        PsaChooseLowBtn.Content = $"Baixa: {_psaSession.LowSens:0.000} ({lowCm:0}cm)";
+        PsaChooseHighBtn.Content = $"Alta: {_psaSession.HighSens:0.000} ({highCm:0}cm)";
+    }
+
+    private void PollingTestBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rawMouse.IsActive && !_rawMouse.IsMeasuringDpi)
+        {
+            StopRawMouseTest();
+            return;
+        }
+
+        if (_rawMouse.Start(this, dpiCalibrationMode: false))
+        {
+            PollingTestBtn.Content = "Parar Teste Hz";
+            DpiCalibrateBtn.Content = "Medir DPI Real (10cm)";
+            RawMouseResultBox.Visibility = Visibility.Visible;
+            RawMousePrimaryText.Text = "Mova o mouse em círculos sobre esta janela...";
+            RawMouseDetailText.Text = "Medindo pacotes reais da porta USB via Raw Input.";
+        }
+    }
+
+    private void DpiCalibrateBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rawMouse.IsActive && _rawMouse.IsMeasuringDpi)
+        {
+            double counts = _rawMouse.HorizontalRawCounts > 50 ? _rawMouse.HorizontalRawCounts : _rawMouse.TotalRawCounts;
+            StopRawMouseTest();
+
+            if (counts < 50)
+            {
+                RawMousePrimaryText.Text = "Movimento insuficiente para medir DPI.";
+                RawMouseDetailText.Text = "Clique em Medir DPI, deslize o mouse exatamente 10 cm em linha reta e clique em Finalizar.";
+                return;
+            }
+
+            double realDpi = counts / (10.0 / 2.54);
+            if (!TryParseInvariantDouble(AimDpiInput.Text, out double nomDpi) || nomDpi < 100) nomDpi = 800;
+            if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+
+            double devPct = ((realDpi - nomDpi) / nomDpi) * 100.0;
+            double correctedSens = sens * (nomDpi / realDpi);
+            string sign = devPct >= 0 ? "+" : "";
+
+            RawMousePrimaryText.Text = $"DPI Real medido: {realDpi:0} DPI (desvio {sign}{devPct:0.1}%)";
+            RawMouseDetailText.Text =
+                $"Counts brutos em 10 cm: {counts:0}\n" +
+                $"Para compensar o desvio do sensor ({nomDpi:0} → {realDpi:0} DPI), use sensibilidade {correctedSens:0.000}.";
+            ActivityLogService.Record("Mira DPI", $"DPI real medido: {realDpi:0} ({sign}{devPct:0.1}%)");
+            return;
+        }
+
+        if (_rawMouse.Start(this, dpiCalibrationMode: true))
+        {
+            DpiCalibrateBtn.Content = "Finalizar (10 cm)";
+            PollingTestBtn.Content = "Testar Polling (Hz)";
+            RawMouseResultBox.Visibility = Visibility.Visible;
+            RawMousePrimaryText.Text = "Medindo counts brutos (0 counts)...";
+            RawMouseDetailText.Text = "Encoste o mouse no 0 cm de uma régua no mousepad, arraste reto até 10 cm e clique em 'Finalizar (10 cm)'.";
+        }
+    }
+
+    private void OnRawMouseSampleUpdated()
+    {
+        if ((DateTime.UtcNow - _lastRawMouseUiUpdateUtc).TotalMilliseconds < 90) return;
+        _lastRawMouseUiUpdateUtc = DateTime.UtcNow;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!_rawMouse.IsActive) return;
+            if (_rawMouse.IsMeasuringDpi)
+            {
+                double estDpi = _rawMouse.HorizontalRawCounts / (10.0 / 2.54);
+                RawMousePrimaryText.Text = $"Counts horizontais: {_rawMouse.HorizontalRawCounts} (est. {estDpi:0} DPI em 10 cm)";
+            }
+            else
+            {
+                string stability = _rawMouse.PeakHz >= 900 ? "Excelente (1000Hz+)"
+                    : _rawMouse.PeakHz >= 450 ? "Bom (500Hz)"
+                    : "Baixo (125Hz — verifique driver/USB)";
+                RawMousePrimaryText.Text = $"Polling Rate: {_rawMouse.CurrentHz} Hz  •  Pico: {_rawMouse.PeakHz} Hz";
+                RawMouseDetailText.Text = $"Estabilidade da porta USB: {stability}. Continue girando em círculos ou clique em Parar.";
+            }
+        });
+    }
+
+    private void StopRawMouseTest()
+    {
+        if (!_rawMouse.IsActive) return;
+        _rawMouse.Stop();
+        PollingTestBtn.Content = "Testar Polling (Hz)";
+        DpiCalibrateBtn.Content = "Medir DPI Real (10cm)";
+    }
+
+    private static bool TryParseInvariantDouble(string? text, out double value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        string normalized = text.Trim().Replace(',', '.');
+        return double.TryParse(normalized, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
     }
 
     // ==================== TAB 1: TURBO & SAÚDE ====================
@@ -3203,6 +3457,7 @@ public partial class MainWindow : Window
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             _stretchTestTimer.Stop();
             _isStretchTesting = false;
+            _rawMouse.Dispose();
             _forensics.StopSession(saveReport: false);
             if (_gameMode.IsActive || _gameMode.ActiveScenario != "normal") _gameMode.Deactivate();
             if (DisplayStretchService.IsStretched) DisplayStretchService.RestoreNativeResolution();

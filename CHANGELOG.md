@@ -2,6 +2,13 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.2.0] — 2026-12-14
+- **Nova aba `🎯 Mira` (Laboratório Matemático de Sensibilidade):** 100% nativo, zero hook global e 0% risco anti-cheat.
+- **Auditoria 1:1 do Mouse no Windows:** verifica e calibra em 1 clique o ponteiro para `6/11` (escala exata 1:1) e aceleração `OFF`.
+- **Calculadora Universal (`cm/360°`) & Anti Pixel-Skipping:** converte sensibilidade com precisão matemática entre 7 jogos FPS (Valorant, CS2, Apex, Fortnite, CoD, OW2, R6), detecta *pixel skipping*, calcula equivalente em `1600 DPI`, fator de velocidade visual em resoluções esticadas (`4:3`, `5:4`, `1:1`, `16:10`) e `Focal Length 0%` (ADS/Scope).
+- **Assistente PSA (Busca Binária em 7 Rodadas):** algoritmo matemático passo a passo que converge em ±1% para a sensibilidade natural da sua mão a partir da largura do seu mousepad.
+- **Laboratório Real do Mouse (`WM_INPUT` Raw Input):** medidor de Polling Rate (Hz) ao vivo + calibrador de DPI Real (teste dos 10 cm no mousepad com cálculo automático de correção de desvio do sensor).
+
 ## [2.1.0] — 2026-12-14
 - **Auto-Stretch Real por Jogo (FPS):** novo serviço nativo (`ChangeDisplaySettingsExW` temporário com `CDS_FULLSCREEN`) que aplica a resolução esticada real do monitor (4:3, 5:4, 1:1, 16:10 na maior taxa de Hz) ao abrir o jogo e **restaura somente ao fechar o jogo** — garantindo Alt+Tab instantâneo sem piscadas em Janela Sem Borda.
 - **Teste Seguro de 10 segundos:** testa qualquer resolução esticada com reversão automática caso você não confirme (zero risco de tela preta).

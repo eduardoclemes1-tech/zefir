@@ -46,7 +46,13 @@ O **Zefir** foi projetado para **nunca comprometer sua conta, seus jogos nem a e
 - **Check-up Gamer do PC (somente leitura):** verifica Taxa do Monitor (Hz reais vs. máximos suportados), frequência da RAM via SMBIOS (alerta de XMP/EXPO), espaço do SSD, TRIM, Modo MSI da GPU, HAGS, HVCI, OBS/RTSS e Uptime real do Windows.
 - **Top 5 Consumo de RAM:** lista apps consumindo memória agora com bloqueio total para processos do sistema e jogos.
 
-### 🧹 2. Limpeza Inteligente & Arquivos Grandes
+### 🎯 2. Laboratório Matemático de Mira & Sensibilidade (Nova Aba `🎯 Mira`)
+- **Calibração 1:1 do Windows:** verifica e corrige em 1 clique ponteiro `6/11` + aceleração `OFF`.
+- **Calculadora Universal (`cm/360°`) & Anti Pixel-Skipping:** conversão exata entre **Valorant, CS2, Apex, Fortnite, CoD, Overwatch 2 e Rainbow Six**, detector de *pixel skipping*, sugestão de `1600 DPI` equivalente e matemática de tela esticada + zoom `Focal Length 0%`.
+- **Assistente PSA (Busca Binária em 7 Rodadas):** converge matematicamente (±1%) para sua sensibilidade ideal com base no seu mousepad.
+- **Laboratório `Raw Input` (apenas na janela do Zefir — zero hook global):** medidor de **Polling Rate (Hz)** ao vivo e **Calibrador de DPI Real (10 cm)** com correção de desvio do sensor.
+
+### 🧹 3. Limpeza Inteligente & Arquivos Grandes
 - Limpa `%TEMP%` (com proteção de 24h), `Windows\Temp`, cache de navegadores (**sem apagar logins ou cookies**), cache de apps Electron (Discord, Spotify, VS Code — pulando apps abertos), crash dumps, Lixeira e cache antigo do Windows Update.
 - **Pausa automática total** sempre que houver qualquer jogo ou aplicativo em tela cheia rodando.
 - **Analisador de Arquivos Grandes (> 250 MB):** encontra arquivos pesados em `Downloads`, `Vídeos`, `Documentos` e `Área de Trabalho` para você escolher abrir a pasta ou enviar com segurança para a Lixeira.
