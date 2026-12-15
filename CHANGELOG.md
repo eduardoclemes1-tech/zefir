@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.5.0] — 2026-12-14
+- **Troca Automática de Áudio (`AudioSwitchService`):** alterna automaticamente a saída de áudio padrão do Windows (Headset ao abrir o jogo ↔ Caixa de Som ao fechar) e opcionalmente o microfone padrão via COM nativo Core Audio (`IMMDeviceEnumerator` + `IPolicyConfig`), sem dependências NuGet e com 0% risco anti-ban.
+- **Controle fácil no topo + Bandeja:** card `🎧 Troca Automática de Áudio` na aba `⚡ Turbo` (com botão **Alternar agora** e proteção contra dispositivos desconectados) e atalho **Alternar áudio (Headset ↔ Caixa)** no menu da bandeja.
+
 ## [2.4.0] — 2026-12-14
 - **Calibração Automática de Sensibilidade (`AutoSensWizardWindow`):** encontra sua sensibilidade ideal em ~35s dentro do próprio Zefir (sem sair do jogo e **sem mexer na DPI do seu mouse**), passando por 3 etapas automáticas (alvos médios, ajuste fino e alvo em movimento) com `WM_INPUT` (`Flags = 0` restrito à janela, 0% risco anti-ban).
 - **Resoluções Pré-Definidas em 1 Clique (`StretchPreset`):** 4 botões claros no topo da aba `⚡ Turbo` (`🖥️ Nativa`, `🎯 4:3 Nítida`, `🔥 4:3 Clássica Pro`, `⚡ Ultra Esticada`), com resposta automática mais rápida (2,5s) ao abrir/fechar o jogo e opção `Outra...` recolhida para modos extras.

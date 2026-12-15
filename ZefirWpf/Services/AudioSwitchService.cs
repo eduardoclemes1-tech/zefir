@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+
+namespace Zefir.Services;
+
+public sealed class AudioEndpointItem
+{
+    public required string DeviceId { get; init; }
+    public required string Name { get; init; }
+    public bool IsDefault { get; init; }
+    public bool IsCapture { get; init; }
+    public bool IsDisconnectedPlaceholder { get; init; }
+
+    public string DisplayLabel => IsDisconnectedPlaceholder
+        ? $"{Name} (desconectado)"
+        : (IsDefault ? $"✓ {Name}" : Name);
+}
+
+/// <summary>
+/// Troca Automática de Áudio 100% nativa via Windows Core Audio COM (IMMDeviceEnumerator + IPolicyConfig):
+/// - Zero dependência NuGet, zero processos-filho, zero toque em processos de jogos (0% risco anti-ban).
+/// - Alterna dispositivo padrão de saída (Headset ↔ Caixa de Som) e microfone opcional em eConsole, eMultimedia e eCommunications.
+/// </summary>
+public static class AudioSwitchService
+{
+    private const uint DeviceStateActive = 0x00000001;
+
+    private enum EDataFlow
+    {
+        Render = 0,
+        Capture = 1
+    }
+
+    private enum ERole
+    {
+        Console = 0,
+        Multimedia = 1,
+        Communications = 2
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey
+    {
+        public Guid fmtid;
+        public uint pid;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct PropVariant
+    {
+        [FieldOffset(0)] public ushort vt;
+        [FieldOffset(8)] public IntPtr pwszVal;
+        [FieldOffset(16)] public ulong pad;
+    }
+
+    [ComImport]
+    [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+    private class MMDeviceEnumeratorCom { }
+
+    [ComImport]
+    [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, uint dwStateMask, out IMMDeviceCollection ppDevices);
+        [PreserveSig] int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice ppEndpoint);
+    }
+
+    [ComImport]
+    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint pcDevices);
+        [PreserveSig] int Item(uint nDevice, out IMMDevice ppDevice);
+    }
+
+    [ComImport]
+    [Guid("D666063F-1587-4E43-81F1-B948E807363F")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, uint dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+        [PreserveSig] int OpenPropertyStore(uint stgmAccess, out IPropertyStore ppProperties);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
+        [PreserveSig] int GetState(out uint pdwState);
+    }
+
+    [ComImport]
+    [Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint cProps);
+        [PreserveSig] int GetAt(uint iProp, out PropertyKey pkey);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant pv);
+    }
+
+    [ComImport]
+    [Guid("f8679f50-850a-41cf-9c72-430f290290c8")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPolicyConfig
+    {
+        [PreserveSig] int GetMixFormat(string pszDeviceName, IntPtr ppFormat);
+        [PreserveSig] int GetDeviceFormat(string pszDeviceName, bool bDefault, IntPtr ppFormat);
+        [PreserveSig] int ResetDeviceFormat(string pszDeviceName);
+        [PreserveSig] int SetDeviceFormat(string pszDeviceName, IntPtr pEndpointFormat, IntPtr mixFormat);
+        [PreserveSig] int GetProcessingPeriod(string pszDeviceName, bool bDefault, IntPtr pmftDefaultPeriod, IntPtr pmftMinimumPeriod);
+        [PreserveSig] int SetProcessingPeriod(string pszDeviceName, IntPtr pmftPeriod);
+        [PreserveSig] int GetShareMode(string pszDeviceName, IntPtr pMode);
+        [PreserveSig] int SetShareMode(string pszDeviceName, IntPtr mode);
+        [PreserveSig] int GetPropertyValue(string pszDeviceName, bool bFxStore, IntPtr key, IntPtr pv);
+        [PreserveSig] int SetPropertyValue(string pszDeviceName, bool bFxStore, IntPtr key, IntPtr pv);
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceId, int role);
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant pvar);
+
+    private static readonly Guid PolicyConfigClsid = new("870af99c-171d-4f9e-af0d-e63df40c2bc9");
+    private static readonly PropertyKey FriendlyNameKey = new()
+    {
+        fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"),
+        pid = 14
+    };
+
+    public static List<AudioEndpointItem> GetPlaybackDevices()
+        => EnumerateEndpoints(EDataFlow.Render, isCapture: false);
+
+    public static List<AudioEndpointItem> GetCaptureDevices()
+        => EnumerateEndpoints(EDataFlow.Capture, isCapture: true);
+
+    public static AudioEndpointItem? GetDefaultPlaybackDevice()
+        => GetPlaybackDevices().FirstOrDefault(d => d.IsDefault);
+
+    public static AudioEndpointItem? GetDefaultCaptureDevice()
+        => GetCaptureDevices().FirstOrDefault(d => d.IsDefault);
+
+    public static (bool Ok, string Message, string? AppliedName) SetDefaultDevice(
+        string? deviceId,
+        string? fallbackName,
+        bool isCapture)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) && string.IsNullOrWhiteSpace(fallbackName))
+            return (false, "Nenhum dispositivo selecionado.", null);
+
+        var activeDevices = isCapture ? GetCaptureDevices() : GetPlaybackDevices();
+        AudioEndpointItem? match = null;
+
+        if (!string.IsNullOrWhiteSpace(deviceId))
+        {
+            match = activeDevices.FirstOrDefault(d => d.DeviceId.Equals(deviceId, StringComparison.OrdinalIgnoreCase));
+        }
+        if (match == null && !string.IsNullOrWhiteSpace(fallbackName))
+        {
+            match = activeDevices.FirstOrDefault(d => d.Name.Equals(fallbackName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (match == null)
+        {
+            string label = string.IsNullOrWhiteSpace(fallbackName) ? "Dispositivo" : fallbackName;
+            return (false, $"{label} não está conectado no momento.", null);
+        }
+
+        object? policyObj = null;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(PolicyConfigClsid);
+            if (type == null)
+                return (false, "Controlador de áudio do Windows indisponível.", null);
+
+            policyObj = Activator.CreateInstance(type);
+            if (policyObj is not IPolicyConfig policy)
+                return (false, "Interface IPolicyConfig não suportada nesta versão do Windows.", null);
+
+            int hr0 = policy.SetDefaultEndpoint(match.DeviceId, (int)ERole.Console);
+            int hr1 = policy.SetDefaultEndpoint(match.DeviceId, (int)ERole.Multimedia);
+            int hr2 = policy.SetDefaultEndpoint(match.DeviceId, (int)ERole.Communications);
+
+            if (hr0 != 0 && hr1 != 0 && hr2 != 0)
+                return (false, $"Windows recusou trocar para {match.Name} (HRESULT 0x{hr1:X8}).", null);
+
+            return (true, $"Áudio alterado para {match.Name}", match.Name);
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AudioSwitchService.SetDefaultDevice", ex);
+            return (false, $"Erro ao trocar áudio para {match.Name}.", null);
+        }
+        finally
+        {
+            if (policyObj != null && Marshal.IsComObject(policyObj))
+                Marshal.ReleaseComObject(policyObj);
+        }
+    }
+
+    private static List<AudioEndpointItem> EnumerateEndpoints(EDataFlow flow, bool isCapture)
+    {
+        var list = new List<AudioEndpointItem>();
+        IMMDeviceEnumerator? enumerator = null;
+        IMMDeviceCollection? collection = null;
+        IMMDevice? defaultDev = null;
+
+        try
+        {
+            enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            string defaultId = "";
+
+            if (enumerator.GetDefaultAudioEndpoint(flow, ERole.Multimedia, out defaultDev) == 0 && defaultDev != null)
+            {
+                if (defaultDev.GetId(out string id) == 0 && !string.IsNullOrWhiteSpace(id))
+                    defaultId = id;
+                Marshal.ReleaseComObject(defaultDev);
+                defaultDev = null;
+            }
+
+            if (enumerator.EnumAudioEndpoints(flow, DeviceStateActive, out collection) == 0 && collection != null)
+            {
+                if (collection.GetCount(out uint count) == 0)
+                {
+                    for (uint i = 0; i < count; i++)
+                    {
+                        if (collection.Item(i, out var dev) != 0 || dev == null) continue;
+                        try
+                        {
+                            if (dev.GetId(out string id) != 0 || string.IsNullOrWhiteSpace(id)) continue;
+                            string name = ReadFriendlyName(dev) ?? id;
+                            list.Add(new AudioEndpointItem
+                            {
+                                DeviceId = id,
+                                Name = name,
+                                IsDefault = id.Equals(defaultId, StringComparison.OrdinalIgnoreCase),
+                                IsCapture = isCapture
+                            });
+                        }
+                        finally
+                        {
+                            Marshal.ReleaseComObject(dev);
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AudioSwitchService.EnumerateEndpoints", ex);
+        }
+        finally
+        {
+            if (defaultDev != null && Marshal.IsComObject(defaultDev)) Marshal.ReleaseComObject(defaultDev);
+            if (collection != null && Marshal.IsComObject(collection)) Marshal.ReleaseComObject(collection);
+            if (enumerator != null && Marshal.IsComObject(enumerator)) Marshal.ReleaseComObject(enumerator);
+        }
+
+        return list
+            .OrderByDescending(d => d.IsDefault)
+            .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string? ReadFriendlyName(IMMDevice dev)
+    {
+        IPropertyStore? store = null;
+        try
+        {
+            if (dev.OpenPropertyStore(0, out store) != 0 || store == null)
+                return null;
+
+            var key = FriendlyNameKey;
+            if (store.GetValue(ref key, out var pv) == 0)
+            {
+                try
+                {
+                    if (pv.vt == 31 && pv.pwszVal != IntPtr.Zero) // VT_LPWSTR = 31
+                        return Marshal.PtrToStringUni(pv.pwszVal)?.Trim();
+                }
+                finally
+                {
+                    PropVariantClear(ref pv);
+                }
+            }
+        }
+        catch { }
+        finally
+        {
+            if (store != null && Marshal.IsComObject(store))
+                Marshal.ReleaseComObject(store);
+        }
+        return null;
+    }
+}

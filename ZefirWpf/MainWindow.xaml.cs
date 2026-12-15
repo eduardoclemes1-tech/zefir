@@ -67,6 +67,9 @@ public partial class MainWindow : Window
     private string _selectedProfileStretchKey = "";
     private string? _autoStretchedForGame;
     private string? _manualNativeOverrideGame;
+    private bool _suppressAudioComboEvents;
+    private string? _autoAudioSwitchedForGame;
+    private string? _manualAudioOverrideGame;
 
     private int _aimGameIndex;
     private int _aimStretchIndex = 2; // 4:3 por padrão
@@ -121,6 +124,7 @@ public partial class MainWindow : Window
             onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
             onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
             onRestoreResolution: () => Dispatcher.Invoke(RestoreNativeResolutionAction),
+            onToggleAudioOutput: () => Dispatcher.Invoke(ToggleAudioOutputManual),
             onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
             isGameMode: () => _gameMode.IsActive,
             isAutostart: WindowsThemeService.IsAutostartEnabled,
@@ -168,6 +172,7 @@ public partial class MainWindow : Window
         LoadAimSettingsToUi();
         PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
+        RefreshAudioDevicesUi();
         UpdateAimSubTabUi();
         _rawMouse.SampleUpdated += OnRawMouseSampleUpdated;
 
@@ -328,6 +333,8 @@ public partial class MainWindow : Window
         LoadAimSettingsToUi();
         PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
+        AutoAudioSwitchCheck.IsChecked = s.AutoAudioSwitchEnabled;
+        RefreshAudioDevicesUi();
     }
 
     private void UpdateSyncStatusLabels()
@@ -501,6 +508,75 @@ public partial class MainWindow : Window
                 else if (_manualNativeOverrideGame != null && !GameModeService.IsProcessOrAliasRunning(_manualNativeOverrideGame, runningProcs))
                 {
                     _manualNativeOverrideGame = null;
+                }
+            }
+
+            // 1b. Troca Automática de Áudio (Headset ao jogar <-> Caixa de Som fora do jogo)
+            if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+            {
+                string? audioGame = FindRunningGameForAudio(runningProcs, runningGame);
+                if (!string.IsNullOrEmpty(audioGame))
+                {
+                    if (_autoAudioSwitchedForGame == null &&
+                        !string.Equals(_manualAudioOverrideGame, audioGame, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var (aOk, _, appliedName) = await Task.Run(() => AudioSwitchService.SetDefaultDevice(
+                            _settings.Settings.GameAudioDeviceId,
+                            _settings.Settings.GameAudioDeviceName,
+                            isCapture: false));
+
+                        if (!string.IsNullOrWhiteSpace(_settings.Settings.GameMicDeviceId))
+                        {
+                            await Task.Run(() => AudioSwitchService.SetDefaultDevice(
+                                _settings.Settings.GameMicDeviceId,
+                                _settings.Settings.GameMicDeviceName,
+                                isCapture: true));
+                        }
+
+                        if (aOk)
+                        {
+                            _autoAudioSwitchedForGame = audioGame;
+                            RefreshAudioDevicesUi();
+                            ActivityLogService.Record("Áudio Auto", $"{GetFriendlyGameName(audioGame)}: {appliedName}");
+                            _osd.ShowMessage("\uE7F6", $"Áudio: {appliedName}", suppressInFullscreen: true);
+                        }
+                    }
+                }
+                else
+                {
+                    if (_autoAudioSwitchedForGame != null &&
+                        !GameModeService.IsProcessOrAliasRunning(_autoAudioSwitchedForGame, runningProcs))
+                    {
+                        _autoAudioSwitchedForGame = null;
+                        _manualAudioOverrideGame = null;
+                        if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+                        {
+                            var (dOk, _, deskName) = await Task.Run(() => AudioSwitchService.SetDefaultDevice(
+                                _settings.Settings.DesktopAudioDeviceId,
+                                _settings.Settings.DesktopAudioDeviceName,
+                                isCapture: false));
+
+                            if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopMicDeviceId))
+                            {
+                                await Task.Run(() => AudioSwitchService.SetDefaultDevice(
+                                    _settings.Settings.DesktopMicDeviceId,
+                                    _settings.Settings.DesktopMicDeviceName,
+                                    isCapture: true));
+                            }
+
+                            if (dOk)
+                            {
+                                RefreshAudioDevicesUi();
+                                ActivityLogService.Record("Áudio Auto", $"Restaurado: {deskName}");
+                                _osd.ShowMessage("\uE767", $"Jogo fechado — áudio: {deskName}", suppressInFullscreen: true);
+                            }
+                        }
+                    }
+                    else if (_manualAudioOverrideGame != null &&
+                             !GameModeService.IsProcessOrAliasRunning(_manualAudioOverrideGame, runningProcs))
+                    {
+                        _manualAudioOverrideGame = null;
+                    }
                 }
             }
 
@@ -1991,6 +2067,267 @@ public partial class MainWindow : Window
         bool show = CustomStretchRow.Visibility != Visibility.Visible;
         CustomStretchRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         ToggleCustomResBtn.Content = show ? "Fechar" : "Outra...";
+    }
+
+    // ==================== TROCA AUTOMÁTICA DE ÁUDIO ====================
+
+    private string? FindRunningGameForAudio(HashSet<string> runningProcs, string? detectedGame)
+    {
+        if (!string.IsNullOrWhiteSpace(detectedGame)) return detectedGame;
+        foreach (string g in _settings.Settings.WatchedGameProcesses)
+        {
+            if (GameModeService.IsProcessOrAliasRunning(g, runningProcs))
+                return g;
+        }
+        return null;
+    }
+
+    private void RefreshAudioDevicesUi()
+    {
+        _suppressAudioComboEvents = true;
+        try
+        {
+            var s = _settings.Settings;
+            var playback = AudioSwitchService.GetPlaybackDevices();
+            var capture = AudioSwitchService.GetCaptureDevices();
+
+            var defOut = playback.FirstOrDefault(d => d.IsDefault) ?? playback.FirstOrDefault();
+            CurrentAudioDeviceText.Text = defOut != null
+                ? $"Saída atual: {defOut.Name}"
+                : "Saída atual: nenhuma detectada";
+
+            var gameOutList = BuildAudioComboList(playback, s.GameAudioDeviceId, s.GameAudioDeviceName, isCapture: false, includeNone: false);
+            var deskOutList = BuildAudioComboList(playback, s.DesktopAudioDeviceId, s.DesktopAudioDeviceName, isCapture: false, includeNone: false);
+
+            // Auto-preenche padrões inteligentes na primeira vez se ainda estiverem vazios
+            if (string.IsNullOrWhiteSpace(s.DesktopAudioDeviceId) && defOut != null)
+            {
+                s.DesktopAudioDeviceId = defOut.DeviceId;
+                s.DesktopAudioDeviceName = defOut.Name;
+            }
+            if (string.IsNullOrWhiteSpace(s.GameAudioDeviceId) && playback.Count > 0)
+            {
+                var other = playback.FirstOrDefault(d => !d.DeviceId.Equals(s.DesktopAudioDeviceId, StringComparison.OrdinalIgnoreCase)) ?? defOut;
+                if (other != null)
+                {
+                    s.GameAudioDeviceId = other.DeviceId;
+                    s.GameAudioDeviceName = other.Name;
+                }
+            }
+
+            GameAudioDeviceCombo.ItemsSource = gameOutList;
+            DesktopAudioDeviceCombo.ItemsSource = deskOutList;
+            if (!string.IsNullOrWhiteSpace(s.GameAudioDeviceId)) GameAudioDeviceCombo.SelectedValue = s.GameAudioDeviceId;
+            if (!string.IsNullOrWhiteSpace(s.DesktopAudioDeviceId)) DesktopAudioDeviceCombo.SelectedValue = s.DesktopAudioDeviceId;
+
+            var gameMicList = BuildAudioComboList(capture, s.GameMicDeviceId, s.GameMicDeviceName, isCapture: true, includeNone: true);
+            var deskMicList = BuildAudioComboList(capture, s.DesktopMicDeviceId, s.DesktopMicDeviceName, isCapture: true, includeNone: true);
+            GameMicDeviceCombo.ItemsSource = gameMicList;
+            DesktopMicDeviceCombo.ItemsSource = deskMicList;
+            GameMicDeviceCombo.SelectedValue = s.GameMicDeviceId ?? "";
+            DesktopMicDeviceCombo.SelectedValue = s.DesktopMicDeviceId ?? "";
+
+            AudioSwitchHintText.Visibility = playback.Count <= 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _suppressAudioComboEvents = false;
+        }
+    }
+
+    private static List<AudioEndpointItem> BuildAudioComboList(
+        List<AudioEndpointItem> activeDevices,
+        string? savedId,
+        string? savedName,
+        bool isCapture,
+        bool includeNone)
+    {
+        var list = new List<AudioEndpointItem>();
+        if (includeNone)
+        {
+            list.Add(new AudioEndpointItem
+            {
+                DeviceId = "",
+                Name = "Não alterar",
+                IsCapture = isCapture
+            });
+        }
+
+        list.AddRange(activeDevices);
+
+        if (!string.IsNullOrWhiteSpace(savedId) &&
+            !list.Any(d => d.DeviceId.Equals(savedId, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Add(new AudioEndpointItem
+            {
+                DeviceId = savedId,
+                Name = string.IsNullOrWhiteSpace(savedName) ? "Dispositivo salvo" : savedName,
+                IsCapture = isCapture,
+                IsDisconnectedPlaceholder = true
+            });
+        }
+
+        return list;
+    }
+
+    private void RefreshAudioDevicesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshAudioDevicesUi();
+        _osd.ShowMessage("\uE72C", "Dispositivos de áudio atualizados");
+    }
+
+    private void QuickAudioToggleBtn_Click(object sender, RoutedEventArgs e)
+        => ToggleAudioOutputManual();
+
+    private void ToggleMicSwitchRowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = MicSwitchRow.Visibility != Visibility.Visible;
+        MicSwitchRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToggleMicSwitchRowBtn.Content = show
+            ? "Ocultar microfone automático"
+            : "Microfone automático (opcional)";
+    }
+
+    private void AutoAudioSwitchCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.AutoAudioSwitchEnabled = AutoAudioSwitchCheck.IsChecked == true;
+        _manualAudioOverrideGame = null;
+        _settings.SaveSettings();
+
+        if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+        {
+            var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+            string? runningGame = _gameMode.FindRunningWatchedGame();
+            string? audioGame = FindRunningGameForAudio(runningProcs, runningGame);
+            if (!string.IsNullOrEmpty(audioGame))
+            {
+                var (ok, msg, appliedName) = AudioSwitchService.SetDefaultDevice(
+                    _settings.Settings.GameAudioDeviceId,
+                    _settings.Settings.GameAudioDeviceName,
+                    isCapture: false);
+                if (!string.IsNullOrWhiteSpace(_settings.Settings.GameMicDeviceId))
+                {
+                    AudioSwitchService.SetDefaultDevice(_settings.Settings.GameMicDeviceId, _settings.Settings.GameMicDeviceName, isCapture: true);
+                }
+                if (ok)
+                {
+                    _autoAudioSwitchedForGame = audioGame;
+                    RefreshAudioDevicesUi();
+                    ActivityLogService.Record("Áudio Auto", $"Ativado ({appliedName})");
+                    _osd.ShowMessage("\uE7F6", $"Áudio de jogo ativo: {appliedName}");
+                    return;
+                }
+                _osd.ShowMessage("\uE7BA", msg);
+                return;
+            }
+        }
+        else if (!_settings.Settings.AutoAudioSwitchEnabled)
+        {
+            _autoAudioSwitchedForGame = null;
+        }
+    }
+
+    private void AudioDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressAudioComboEvents) return;
+        var s = _settings.Settings;
+
+        if (GameAudioDeviceCombo.SelectedItem is AudioEndpointItem gOut)
+        {
+            s.GameAudioDeviceId = gOut.DeviceId;
+            s.GameAudioDeviceName = gOut.Name;
+        }
+        if (DesktopAudioDeviceCombo.SelectedItem is AudioEndpointItem dOut)
+        {
+            s.DesktopAudioDeviceId = dOut.DeviceId;
+            s.DesktopAudioDeviceName = dOut.Name;
+        }
+        if (GameMicDeviceCombo.SelectedItem is AudioEndpointItem gMic)
+        {
+            s.GameMicDeviceId = gMic.DeviceId;
+            s.GameMicDeviceName = string.IsNullOrEmpty(gMic.DeviceId) ? "" : gMic.Name;
+        }
+        if (DesktopMicDeviceCombo.SelectedItem is AudioEndpointItem dMic)
+        {
+            s.DesktopMicDeviceId = dMic.DeviceId;
+            s.DesktopMicDeviceName = string.IsNullOrEmpty(dMic.DeviceId) ? "" : dMic.Name;
+        }
+
+        _manualAudioOverrideGame = null;
+        _settings.SaveSettings();
+    }
+
+    private void ToggleAudioOutputManual()
+    {
+        var s = _settings.Settings;
+        var playback = AudioSwitchService.GetPlaybackDevices();
+        if (playback.Count == 0)
+        {
+            _osd.ShowMessage("\uE7BA", "Nenhum dispositivo de áudio ativo encontrado.");
+            return;
+        }
+
+        var currentDef = playback.FirstOrDefault(d => d.IsDefault);
+        string? targetId = null;
+        string? targetName = null;
+        bool goingToGame = false;
+
+        if (!string.IsNullOrWhiteSpace(s.GameAudioDeviceId) &&
+            !string.IsNullOrWhiteSpace(s.DesktopAudioDeviceId) &&
+            !s.GameAudioDeviceId.Equals(s.DesktopAudioDeviceId, StringComparison.OrdinalIgnoreCase))
+        {
+            bool currentlyOnGame = currentDef != null &&
+                (currentDef.DeviceId.Equals(s.GameAudioDeviceId, StringComparison.OrdinalIgnoreCase) ||
+                 currentDef.Name.Equals(s.GameAudioDeviceName, StringComparison.OrdinalIgnoreCase));
+
+            goingToGame = !currentlyOnGame;
+            targetId = goingToGame ? s.GameAudioDeviceId : s.DesktopAudioDeviceId;
+            targetName = goingToGame ? s.GameAudioDeviceName : s.DesktopAudioDeviceName;
+        }
+        else if (playback.Count >= 2)
+        {
+            int curIdx = currentDef != null ? playback.FindIndex(d => d.DeviceId == currentDef.DeviceId) : 0;
+            var next = playback[(curIdx + 1) % playback.Count];
+            targetId = next.DeviceId;
+            targetName = next.Name;
+        }
+        else
+        {
+            _osd.ShowMessage("\uE7BA", "Só há 1 dispositivo de áudio conectado no momento.");
+            return;
+        }
+
+        var (ok, msg, appliedName) = AudioSwitchService.SetDefaultDevice(targetId, targetName, isCapture: false);
+        if (!ok)
+        {
+            _osd.ShowMessage("\uE7BA", msg);
+            return;
+        }
+
+        if (goingToGame && !string.IsNullOrWhiteSpace(s.GameMicDeviceId))
+        {
+            AudioSwitchService.SetDefaultDevice(s.GameMicDeviceId, s.GameMicDeviceName, isCapture: true);
+        }
+        else if (!goingToGame && !string.IsNullOrWhiteSpace(s.DesktopMicDeviceId))
+        {
+            AudioSwitchService.SetDefaultDevice(s.DesktopMicDeviceId, s.DesktopMicDeviceName, isCapture: true);
+        }
+
+        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        string? activeGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame());
+        if (!string.IsNullOrEmpty(activeGame))
+        {
+            _manualAudioOverrideGame = activeGame;
+            _autoAudioSwitchedForGame = goingToGame ? activeGame : null;
+        }
+        else
+        {
+            _autoAudioSwitchedForGame = null;
+        }
+
+        RefreshAudioDevicesUi();
+        ActivityLogService.Record("Áudio", $"Alternado para {appliedName}");
+        _osd.ShowMessage(goingToGame ? "\uE7F6" : "\uE767", $"Áudio: {appliedName}");
     }
 
     private void QuickStretchGameCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -4606,6 +4943,12 @@ public partial class MainWindow : Window
             _forensics.StopSession(saveReport: false);
             if (_gameMode.IsActive || _gameMode.ActiveScenario != "normal") _gameMode.Deactivate();
             if (DisplayStretchService.IsStretched) DisplayStretchService.RestoreNativeResolution();
+            if (_autoAudioSwitchedForGame != null && !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+            {
+                AudioSwitchService.SetDefaultDevice(_settings.Settings.DesktopAudioDeviceId, _settings.Settings.DesktopAudioDeviceName, isCapture: false);
+                if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopMicDeviceId))
+                    AudioSwitchService.SetDefaultDevice(_settings.Settings.DesktopMicDeviceId, _settings.Settings.DesktopMicDeviceName, isCapture: true);
+            }
             AdvancedTweaksService.DisableHighPrecisionTimer();
             CpuTopologyService.RestoreAllAffinities();
             EcoQosService.RestoreAllEcoQos();

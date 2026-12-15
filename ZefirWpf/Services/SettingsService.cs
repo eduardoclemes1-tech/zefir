@@ -38,6 +38,17 @@ public class UserSettings
     public bool AutoSwitchPowerOnBattery { get; set; } = false;
     public string DefaultAutoStretchResolution { get; set; } = "";
 
+    // Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional)
+    public bool AutoAudioSwitchEnabled { get; set; } = false;
+    public string GameAudioDeviceId { get; set; } = "";
+    public string GameAudioDeviceName { get; set; } = "";
+    public string DesktopAudioDeviceId { get; set; } = "";
+    public string DesktopAudioDeviceName { get; set; } = "";
+    public string GameMicDeviceId { get; set; } = "";
+    public string GameMicDeviceName { get; set; } = "";
+    public string DesktopMicDeviceId { get; set; } = "";
+    public string DesktopMicDeviceName { get; set; } = "";
+
     // Preferências da aba Mira (Laboratório de Sensibilidade)
     public string AimGameId { get; set; } = "valorant";
     public double AimDpi { get; set; } = 800;

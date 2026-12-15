@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco Acrylic real (`SetWindowCompositionAttribute`), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases.
-- **Versão atual:** `v2.4.0` (tag `v2.4.0`)
+- **Versão atual:** `v2.5.0` (tag `v2.5.0`)
 
 ## 2. Arquitetura (`ZefirWpf/`)
 - `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), handler global de erros, versão do app (`AppVersion`).
@@ -33,6 +33,7 @@
   - `SetupGuardianService.cs` — Guardião de Setup Anti-Reset (snapshot de Hz, Game DVR, Modo de Jogo, Fast Startup e GPOs com detecção automática de regressões do Windows Update e restauração em 1 clique).
   - `BenchmarkAndXRayService.cs` — Termômetro de Fluidez (Jitter do agendador + sparkline), Raio-X de Rede Gamer (alerta de cabo 100 Mbps + Jitter/Perda + sparkline) e Zefir Score Pessoal (Antes vs. Depois).
   - `DisplayStretchService.cs` — Auto-Stretch Real por Jogo via `EnumDisplaySettingsW` + `ChangeDisplaySettingsExW` (`CDS_FULLSCREEN` temporário sem gravar no Registro). Aplica uma vez ao abrir o jogo e restaura SOMENTE ao fechar o jogo (Alt+Tab instantâneo sem piscadas em Janela Sem Borda), com teste seguro de 10s (reversão automática) e atalho de restauração na bandeja.
+  - `AudioSwitchService.cs` — Troca Automática de Áudio 100% nativa via Core Audio COM (`IMMDeviceEnumerator` + `IPolicyConfig`): alterna Headset ao jogar ↔ Caixa de Som fora do jogo (+ microfone opcional), com fallback por nome e zero risco anti-ban.
   - `SensitivityLabService.cs` — Motor matemático puro de sensibilidade FPS: `cm/360°`, conversão exata entre 7 FPS, verificador Anti Pixel-Skipping + sugestão 1600 DPI, matemática de resolução esticada (`k`, `m_yaw`, `Focal Length 0%`) e Assistente PSA (busca binária em 7 rodadas).
   - `RawMouseLabService.cs` — Laboratório nativo de mouse via `WM_INPUT` (apenas focado na janela do Zefir, zero hook global / 0% risco anti-cheat): Polling Rate real (Hz), Calibrador de DPI Real (10 cm) e Auditoria/Calibração 6/11 (1:1) do Windows.
   - `ActivityLogService.cs` — Histórico transparente de ações do Zefir (`%APPDATA%\Zefir\history.json`).
@@ -68,6 +69,7 @@
 - **`v2.3.0`** (2026-12-14): Auto-Stretch independente com seletor de jogo + botão `Ativar` direto na aba `⚡ Turbo`, validação real pós-troca + aliases de processo; aba `🎯 Mira` redesenhada em 3 sub-abas (`Achar Sens`, `Converter`, `Sensor`) com persistência, PSA com Empate/Desfazer, Mini Arena `AimArenaWindow` (Overshoot/Undershoot), conversão `cm/360°` vs `MDH 0%`, Polling Rate com Jitter P99 + Sparkline (zero alocação), DPI Real por tecla `Espaço` (10/20/30 cm), Ângulo da Pegada, Aceleração Oculta e Guardião `6/11`.
 - **`v2.3.1`** (2026-12-14): Card de Auto-Stretch movido para o topo da aba `⚡ Turbo` com `ComboBox` escuros (`DarkComboBoxStyle`), Verificador de Prontidão Valorant/CS2 (detecta `bShouldLetterbox=True` e `FullscreenMode=0` em modo somente-leitura) e cache-buster no `UpdateService`.
 - **`v2.4.0`** (2026-12-14): Simplicidade extrema — Calibração Automática de Sensibilidade (`AutoSensWizardWindow`, ~35s em 3 etapas sem sair do jogo nem mudar DPI), 4 Resoluções Pré-Definidas em 1 clique no topo do `⚡ Turbo` (`GetRecommendedPresets`, resposta de 2,5s) e aba `🎯 Mira` reorganizada em `✨ Fácil | 🔄 Outros Jogos | ⚙️ Avançado`.
+- **`v2.5.0`** (2026-12-14): Troca Automática de Áudio (`AudioSwitchService` nativo via Core Audio COM `IPolicyConfig`): alterna automaticamente Headset ao abrir o jogo ↔ Caixa de Som ao fechar (+ microfone opcional), card na aba `⚡ Turbo`, atalho na bandeja e restauração automática ao encerrar.
 
 ## 5. Sessão Atual (2026-12-14)
 - Módulo Auto-Stretch Real por Jogo implementado na `v2.1.0` sobre todas as correções de DWM/180Hz da `v2.0.2`.
