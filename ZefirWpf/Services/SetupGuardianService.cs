@@ -25,7 +25,8 @@ public static class SetupGuardianService
             FastStartupDisabled = GetDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 1) == 0,
             GpoExcludeDrivers = GetDword(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", 0) == 1,
             GpoDisableWidgets = HasDwordEqual(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0),
-            TrimEnabled = GetDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableDeleteNotify", 0) == 0
+            TrimEnabled = GetDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableDeleteNotify", 0) == 0,
+            MousePointer1To1 = RawMouseLabService.AuditWindowsMouseSettings().PointerSpeed1To20 == 10
         };
     }
 
@@ -111,6 +112,17 @@ public static class SetupGuardianService
             });
         }
 
+        if (saved.MousePointer1To1 && !current.MousePointer1To1)
+        {
+            drifts.Add(new SetupDriftItem
+            {
+                Id = "mouse_pointer_1to1",
+                Title = "Velocidade do ponteiro do mouse saiu de 6/11",
+                Detail = "O Windows alterou a escala do ponteiro para fora de 1:1 (6/11).",
+                CanAutoFix = true
+            });
+        }
+
         return drifts;
     }
 
@@ -131,6 +143,7 @@ public static class SetupGuardianService
             bool ok = d.Id switch
             {
                 "disable_gamedvr" or "enable_gamemode" or "disable_mouse_accel" => TweaksService.SetTweak(d.Id, true).Ok,
+                "mouse_pointer_1to1" => RawMouseLabService.EnforceWindowsMouse1To1().Ok,
                 "disable_fast_startup" or "gpo_exclude_wu_drivers" or "gpo_disable_widgets" =>
                     AdvancedTweaksService.ApplyAdvancedTweak(d.Id, true, settings, isGameModeActive).Ok,
                 _ => false

@@ -57,11 +57,21 @@ public partial class MainWindow : Window
     private List<SetupDriftItem> _currentDrifts = new();
     private List<DisplayModeOption> _displayModes = new();
     private int _quickStretchIndex;
+    private int _quickStretchGameIndex;
     private int _stretchTestSecondsLeft;
     private bool _isStretchTesting;
     private string _selectedProfileStretchKey = "";
+    private string? _autoStretchedForGame;
+    private string? _manualNativeOverrideGame;
+
     private int _aimGameIndex;
     private int _aimStretchIndex = 2; // 4:3 por padrão
+    private string _aimSubTab = "finder";
+    private string _aimConversionMode = "cm360";
+    private bool _psaStartFromCurrentSens = true;
+    private int _dpiDistanceCm = 10;
+    private double _lastMeasuredRealDpi;
+    private bool _suppressAimSave;
     private SensitivityLabService.PsaSession? _psaSession;
     private DateTime _lastRawMouseUiUpdateUtc = DateTime.MinValue;
 
@@ -131,7 +141,7 @@ public partial class MainWindow : Window
         _healthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _healthTimer.Tick += (_, _) => UpdateHealthUi();
 
-        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        _bgMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         _bgMonitorTimer.Tick += async (_, _) => await RunBackgroundMonitorTickAsync();
         _bgMonitorTimer.Start();
 
@@ -145,7 +155,13 @@ public partial class MainWindow : Window
         _stretchTestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _stretchTestTimer.Tick += OnStretchTestTimerTick;
         _displayModes = DisplayStretchService.GetSupportedModes();
+        int preferredModeIdx = _displayModes.FindIndex(m => m.Width == 1440 && m.Height == 1080);
+        if (preferredModeIdx < 0) preferredModeIdx = _displayModes.FindIndex(m => m.Width == 1280 && m.Height == 960);
+        if (preferredModeIdx >= 0) _quickStretchIndex = preferredModeIdx;
+
+        LoadAimSettingsToUi();
         UpdateQuickStretchButtonUi();
+        UpdateAimSubTabUi();
         _rawMouse.SampleUpdated += OnRawMouseSampleUpdated;
 
         SourceInitialized += (_, _) => WindowsThemeService.SetAcrylicBlur(this, _settings.Settings.TransparentGlass);
@@ -302,6 +318,8 @@ public partial class MainWindow : Window
         UpdateAutoCleanButtons();
         UpdateThresholdButtons();
         RenderProcessTagLists();
+        LoadAimSettingsToUi();
+        UpdateQuickStretchButtonUi();
     }
 
     private void UpdateSyncStatusLabels()
@@ -432,9 +450,53 @@ public partial class MainWindow : Window
 
         try
         {
+            var runningProcs = await Task.Run(SystemHealthService.GetRunningProcessNamesFast);
             string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
 
-            // 1. Detecção automática de jogos para Modo Game (aguarda 2 ciclos = ~16s para o jogo/DirectX/anti-cheat estabilizarem)
+            // 1. Auto-Stretch Real independente do Modo Game (funciona mesmo se AutoGameModeDetect estiver desligado)
+            var (stretchGame, _, stretchKey) = _gameMode.ResolveStretchTarget(runningProcs, runningGame);
+            if (!string.IsNullOrEmpty(stretchGame) && !string.IsNullOrEmpty(stretchKey))
+            {
+                if (!DisplayStretchService.IsStretched &&
+                    !_isStretchTesting &&
+                    !string.Equals(_manualNativeOverrideGame, stretchGame, StringComparison.OrdinalIgnoreCase))
+                {
+                    var (stOk, stMsg) = await Task.Run(() => DisplayStretchService.ApplyStretchMode(stretchKey));
+                    if (stOk)
+                    {
+                        _autoStretchedForGame = stretchGame;
+                        UpdateQuickStretchButtonUi();
+                        ActivityLogService.Record("Auto-Stretch", $"{GetFriendlyGameName(stretchGame)}: {DisplayStretchService.ActiveStretchLabel}");
+                        _osd.ShowMessage("\uE7F4", $"Auto-Stretch: {DisplayStretchService.ActiveStretchLabel}", suppressInFullscreen: true);
+                    }
+                    else
+                    {
+                        _manualNativeOverrideGame = stretchGame;
+                        _osd.ShowMessage("\uE7BA", stMsg, suppressInFullscreen: true);
+                    }
+                }
+            }
+            else
+            {
+                if (_autoStretchedForGame != null && !GameModeService.IsProcessOrAliasRunning(_autoStretchedForGame, runningProcs))
+                {
+                    _autoStretchedForGame = null;
+                    _manualNativeOverrideGame = null;
+                    if (DisplayStretchService.IsStretched && !_isStretchTesting)
+                    {
+                        var (resOk, resMsg) = await Task.Run(DisplayStretchService.RestoreNativeResolution);
+                        UpdateQuickStretchButtonUi();
+                        if (resOk) ActivityLogService.Record("Auto-Stretch", resMsg);
+                        _osd.ShowMessage("\uE7F4", "Jogo fechado — resolução nativa restaurada", suppressInFullscreen: true);
+                    }
+                }
+                else if (_manualNativeOverrideGame != null && !GameModeService.IsProcessOrAliasRunning(_manualNativeOverrideGame, runningProcs))
+                {
+                    _manualNativeOverrideGame = null;
+                }
+            }
+
+            // 2. Detecção automática de jogos para Modo Game (aguarda 2 ciclos = ~8s para o jogo/DirectX/anti-cheat estabilizarem)
             if (_settings.Settings.AutoGameModeDetect)
             {
                 if (runningGame != null && !_gameMode.IsActive)
@@ -443,6 +505,11 @@ public partial class MainWindow : Window
                     if (_detectedGameTicks >= 2)
                     {
                         var res = await Task.Run(() => _gameMode.Activate(automatic: true, detectedGame: runningGame));
+                        if (!string.IsNullOrEmpty(res.StretchAppliedLabel))
+                        {
+                            _autoStretchedForGame = runningGame;
+                            UpdateQuickStretchButtonUi();
+                        }
                         if (_settings.Settings.EnableForensicBlackBox)
                             _forensics.StartSession(runningGame, _settings.Settings.WatchedGameProcesses);
                         UpdateGameModeUi();
@@ -459,7 +526,10 @@ public partial class MainWindow : Window
                     {
                         var report = _forensics.StopSession(saveReport: true);
                         await Task.Run(() => _gameMode.Deactivate());
+                        _autoStretchedForGame = null;
+                        _manualNativeOverrideGame = null;
                         UpdateGameModeUi();
+                        UpdateQuickStretchButtonUi();
                         if (report != null) ShowPostMatchReport(report);
                         _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado", suppressInFullscreen: true);
                     }
@@ -564,16 +634,93 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== TAB 2: LABORATÓRIO MATEMÁTICO DE MIRA ====================
+    // ==================== TAB 2: LABORATÓRIO GUIADO DE MIRA ====================
+
+    private void LoadAimSettingsToUi()
+    {
+        _suppressAimSave = true;
+        try
+        {
+            var s = _settings.Settings;
+            int gIdx = SensitivityLabService.Games.FindIndex(g => g.Id.Equals(s.AimGameId, StringComparison.OrdinalIgnoreCase));
+            _aimGameIndex = gIdx >= 0 ? gIdx : 0;
+            _aimStretchIndex = Math.Clamp(s.AimStretchIndex, 0, SensitivityLabService.StretchRatios.Count - 1);
+            _aimConversionMode = string.Equals(s.AimConversionMode, "mdh0", StringComparison.OrdinalIgnoreCase) ? "mdh0" : "cm360";
+
+            AimDpiInput.Text = s.AimDpi.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            AimSensInput.Text = s.AimSens.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            AimFovInput.Text = s.AimFov >= 40 ? s.AimFov.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "";
+            PsaMousepadInput.Text = s.AimMousepadCm.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            _suppressAimSave = false;
+        }
+    }
+
+    private void SaveAimInputsToSettings()
+    {
+        if (_suppressAimSave) return;
+        var s = _settings.Settings;
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        s.AimGameId = game.Id;
+        if (TryParseInvariantDouble(AimDpiInput.Text, out double dpi) && dpi >= 100)
+            s.AimDpi = Math.Clamp(dpi, 100, 32000);
+        if (TryParseInvariantDouble(AimSensInput.Text, out double sens) && sens > 0)
+            s.AimSens = Math.Clamp(sens, 0.001, 500);
+        if (TryParseInvariantDouble(AimFovInput.Text, out double fov) && fov >= 40 && fov <= 160)
+            s.AimFov = fov;
+        else if (string.IsNullOrWhiteSpace(AimFovInput.Text))
+            s.AimFov = 0;
+        if (TryParseInvariantDouble(PsaMousepadInput.Text, out double pad) && pad >= 10)
+            s.AimMousepadCm = Math.Clamp(pad, 10, 120);
+        s.AimConversionMode = _aimConversionMode;
+        s.AimStretchIndex = _aimStretchIndex;
+        _settings.SaveSettings();
+    }
+
+    private void AimSubTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string sub) return;
+        if (_aimSubTab == "sensor" && sub != "sensor")
+        {
+            StopRawMouseTest();
+        }
+        _aimSubTab = sub;
+        UpdateAimSubTabUi();
+        if (sub is "finder" or "convert") RecalculateSensitivityUi();
+    }
+
+    private void UpdateAimSubTabUi()
+    {
+        AimSubFinderPanel.Visibility = _aimSubTab == "finder" ? Visibility.Visible : Visibility.Collapsed;
+        AimSubConvertPanel.Visibility = _aimSubTab == "convert" ? Visibility.Visible : Visibility.Collapsed;
+        AimSubSensorPanel.Visibility = _aimSubTab == "sensor" ? Visibility.Visible : Visibility.Collapsed;
+
+        var activeBg = CreateFrozenBrush(_theme.Accent);
+        var inactiveBg = BadgeBgBrush;
+        AimSubFinderBtn.Background = _aimSubTab == "finder" ? activeBg : inactiveBg;
+        AimSubConvertBtn.Background = _aimSubTab == "convert" ? activeBg : inactiveBg;
+        AimSubSensorBtn.Background = _aimSubTab == "sensor" ? activeBg : inactiveBg;
+
+        var modeActiveBg = CreateFrozenBrush(_theme.Accent);
+        PsaModeCurrentSensBtn.Background = _psaStartFromCurrentSens ? modeActiveBg : inactiveBg;
+        PsaModeMousepadBtn.Background = !_psaStartFromCurrentSens ? modeActiveBg : inactiveBg;
+        PsaMousepadRow.Visibility = _psaStartFromCurrentSens ? Visibility.Collapsed : Visibility.Visible;
+
+        AimModeCm360Btn.Background = _aimConversionMode == "cm360" ? modeActiveBg : inactiveBg;
+        AimModeMdh0Btn.Background = _aimConversionMode == "mdh0" ? modeActiveBg : inactiveBg;
+    }
 
     private void RefreshMouseAuditUi()
     {
         var (speed, accel) = RawMouseLabService.AuditWindowsMouseSettings();
         bool isPerfect = speed == 10 && !accel;
         MouseAuditStatusText.Text = isPerfect
-            ? "✓ Ponteiro 6/11 (escala 1:1) • Aceleração OFF (Perfeito!)"
+            ? "✓ Ponteiro 6/11 (escala 1:1) • Aceleração OFF"
             : $"⚠️ Ponteiro em {speed}/20 (ideal: 10 = 6/11) • Aceleração: {(accel ? "ON" : "OFF")}";
         MouseAuditStatusText.Foreground = isPerfect ? EmeraldBrush : AmberBrush;
+        FixMouse1To1Btn.Visibility = isPerfect ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void FixMouse1To1Btn_Click(object sender, RoutedEventArgs e)
@@ -587,19 +734,168 @@ public partial class MainWindow : Window
     private void AimGameCycleBtn_Click(object sender, RoutedEventArgs e)
     {
         _aimGameIndex = (_aimGameIndex + 1) % SensitivityLabService.Games.Count;
-        AimGameCycleBtn.Content = SensitivityLabService.Games[_aimGameIndex].Name;
+        var game = SensitivityLabService.Games[_aimGameIndex];
+
+        // Se existir perfil salvo com mira/stretch para esse jogo, carrega automaticamente
+        if (_settings.Settings.GameProfiles.TryGetValue(game.ProcessName, out var prof))
+        {
+            _suppressAimSave = true;
+            try
+            {
+                if (prof.AimDpi is >= 100) AimDpiInput.Text = prof.AimDpi.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+                if (prof.AimSens is > 0) AimSensInput.Text = prof.AimSens.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                if (prof.AimFov is >= 40) AimFovInput.Text = prof.AimFov.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            finally { _suppressAimSave = false; }
+        }
+
+        SaveAimInputsToSettings();
+        RecalculateSensitivityUi();
+    }
+
+    private void AimInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        SaveAimInputsToSettings();
+        RecalculateSensitivityUi();
+    }
+
+    private void AimInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            SaveAimInputsToSettings();
+            RecalculateSensitivityUi();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    private void AimUse1600DpiBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
+        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+
+        double newSens = sens * (dpi / 1600.0);
+        AimDpiInput.Text = "1600";
+        AimSensInput.Text = newSens.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        SaveAimInputsToSettings();
+        RecalculateSensitivityUi();
+        _osd.ShowMessage("\uE73E", $"Convertido para 1600 DPI × {newSens:0.000} (mesmo cm/360°!)");
+    }
+
+    private void AimSaveProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
+        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+        TryParseInvariantDouble(AimFovInput.Text, out double fov);
+
+        _settings.Settings.WatchedGameProcesses.Add(game.ProcessName);
+        if (!_settings.Settings.GameProfiles.TryGetValue(game.ProcessName, out var prof))
+        {
+            prof = new GameProfile
+            {
+                CloseBloatApps = _settings.Settings.GameModeCloseBloatApps,
+                BoostPriority = _settings.Settings.GameModeBoostPriority,
+                UseHighResTimer = _settings.Settings.AdvancedHighPrecisionTimer
+            };
+        }
+        prof.AimDpi = dpi;
+        prof.AimSens = sens;
+        prof.AimFov = fov >= 40 ? fov : null;
+        _settings.Settings.GameProfiles[game.ProcessName] = prof;
+        _settings.SaveSettings();
+        RenderProcessTagLists();
+        ActivityLogService.Record("Mira", $"Perfil salvo para {game.Name}: {sens:0.000} @ {dpi:0} DPI");
+        _osd.ShowMessage("\uE73E", $"Mira salva no perfil de {game.Name}!");
+    }
+
+    private void AimModeCm360Btn_Click(object sender, RoutedEventArgs e)
+    {
+        _aimConversionMode = "cm360";
+        UpdateAimSubTabUi();
+        SaveAimInputsToSettings();
+        RecalculateSensitivityUi();
+    }
+
+    private void AimModeMdh0Btn_Click(object sender, RoutedEventArgs e)
+    {
+        _aimConversionMode = "mdh0";
+        UpdateAimSubTabUi();
+        SaveAimInputsToSettings();
         RecalculateSensitivityUi();
     }
 
     private void AimStretchCycleBtn_Click(object sender, RoutedEventArgs e)
     {
         _aimStretchIndex = (_aimStretchIndex + 1) % SensitivityLabService.StretchRatios.Count;
-        AimStretchCycleBtn.Content = $"Proporção: {SensitivityLabService.StretchRatios[_aimStretchIndex].Label}";
+        SaveAimInputsToSettings();
         RecalculateSensitivityUi();
     }
 
-    private void CalculateSensBtn_Click(object sender, RoutedEventArgs e)
-        => RecalculateSensitivityUi();
+    private void AimSyncStretchBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        string stretchKey = "";
+        if (_settings.Settings.GameProfiles.TryGetValue(game.ProcessName, out var prof) && !string.IsNullOrWhiteSpace(prof.StretchResolution))
+            stretchKey = prof.StretchResolution;
+        else if (!string.IsNullOrWhiteSpace(_settings.Settings.DefaultAutoStretchResolution))
+            stretchKey = _settings.Settings.DefaultAutoStretchResolution;
+
+        double? aspect = DisplayStretchService.TryGetModeAspectRatio(stretchKey);
+        if (aspect == null)
+        {
+            _osd.ShowMessage("\uE7BA", $"Nenhum Auto-Stretch configurado para {game.Name}.");
+            return;
+        }
+
+        int bestIdx = 0;
+        double bestDiff = double.MaxValue;
+        for (int i = 0; i < SensitivityLabService.StretchRatios.Count; i++)
+        {
+            double diff = Math.Abs(SensitivityLabService.StretchRatios[i].Ratio - aspect.Value);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                bestIdx = i;
+            }
+        }
+        _aimStretchIndex = bestIdx;
+        SaveAimInputsToSettings();
+        RecalculateSensitivityUi();
+        _osd.ShowMessage("\uE73E", $"Proporção sincronizada: {SensitivityLabService.StretchRatios[bestIdx].Label}");
+    }
+
+    private void CopyAllConversionsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var res = ComputeCurrentSensitivityAnalysis();
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        string summary =
+            $"Zefir Mira ({game.Name} • {AimDpiInput.Text} DPI • {res.CmPer360:0.1} cm/360° • eDPI {res.Edpi:0})\n" +
+            string.Join("\n", res.Conversions.Select(c => $"{c.GameName,-14}: {c.CopyCommand}"));
+        Clipboard.SetText(summary);
+        _osd.ShowMessage("\uE8C8", "Conversões copiadas para a área de transferência!");
+    }
+
+    private SensitivityAnalysisResult ComputeCurrentSensitivityAnalysis()
+    {
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        var stretch = SensitivityLabService.StretchRatios[Math.Clamp(_aimStretchIndex, 0, SensitivityLabService.StretchRatios.Count - 1)];
+
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
+        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+        TryParseInvariantDouble(AimFovInput.Text, out double customFov);
+
+        var (curW, _, _) = DisplayStretchService.GetCurrentDisplayMode();
+        double nativeAspect = DisplayStretchService.GetNativeAspectRatio();
+        return SensitivityLabService.Analyze(
+            game.Id, dpi, sens,
+            curW > 0 ? curW : 1920,
+            stretch.Ratio,
+            customFov,
+            nativeAspect,
+            _aimConversionMode);
+    }
 
     private void RecalculateSensitivityUi()
     {
@@ -608,52 +904,128 @@ public partial class MainWindow : Window
 
         AimGameCycleBtn.Content = game.Name;
         AimStretchCycleBtn.Content = $"Proporção: {stretch.Label}";
+        AimFovHintText.Text = game.UsesVerticalFov
+            ? $"Padrão: {game.DefaultHFov:0}° (VFOV)"
+            : $"Padrão: {game.DefaultHFov:0}°";
 
         if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
-        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
-
-        var (curW, _, _) = DisplayStretchService.GetCurrentDisplayMode();
-        var res = SensitivityLabService.Analyze(game.Id, dpi, sens, curW > 0 ? curW : 1920, stretch.Ratio);
+        var res = ComputeCurrentSensitivityAnalysis();
 
         AimCm360Text.Text = $"{res.CmPer360:0.0} cm/360°  •  eDPI: {res.Edpi:0}";
         AimZoneText.Text = res.BiomechanicalZone;
-        AimZoneText.Foreground = res.CmPer360 is >= 24.0 and <= 55.0 ? EmeraldBrush : AmberBrush;
+        AimZoneText.Foreground = res.IsIdealBiomechanicalZone ? EmeraldBrush : AmberBrush;
 
         if (res.HasPixelSkipping)
         {
             AimPixelSkipText.Foreground = AmberBrush;
             AimPixelSkipText.Text =
-                $"⚠️ Pixel Skipping detectado ({res.CountsPerPixel:0.00} counts/px)! Use 1600 DPI × {res.Suggested1600DpiSens:0.000} para zerar pulo de pixel e reduzir latência.";
+                $"⚠️ Pixel Skipping no centro ({res.CountsPerPixel:0.00} counts/px)! Recomendado: 1600 DPI × {res.Suggested1600DpiSens:0.000}.";
         }
         else if (dpi < 1200)
         {
             AimPixelSkipText.Foreground = SecondaryTextBrush;
             AimPixelSkipText.Text =
-                $"✓ Sem pixel skipping ({res.CountsPerPixel:0.0} counts/px). Dica pró: 1600 DPI × {res.Suggested1600DpiSens:0.000} mantém {res.CmPer360:0.0} cm/360° com ~4ms menos input lag.";
+                $"✓ Zero pixel skipping ({res.CountsPerPixel:0.1} counts/px). Opcional: 1600 DPI × {res.Suggested1600DpiSens:0.000} reduz ~4ms de input lag.";
         }
         else
         {
             AimPixelSkipText.Foreground = EmeraldBrush;
-            AimPixelSkipText.Text = $"✓ Granularidade ótima ({res.CountsPerPixel:0.0} counts/px) • zero pixel skipping!";
+            AimPixelSkipText.Text = $"✓ Granularidade perfeita ({res.CountsPerPixel:0.1} counts/px) • zero pixel skipping!";
         }
 
-        AimStretchMathText.Text = res.StretchVisualSpeedPct > 0.5
-            ? $"Esticado ({stretch.Label}): eixo X parece +{res.StretchVisualSpeedPct:0.0}% mais rápido (m_yaw 1:1 opcional CS2: {res.CompensatedCs2MYaw:0.0000} • Zoom 1:1: {res.Cs2FocalLengthZoom:0.0000})."
-            : $"Tela 16:9 nativa (X e Y 1:1 • Zoom Focal 0% CS2: {res.Cs2FocalLengthZoom:0.0000}).";
+        AimUse1600DpiBtn.Visibility = Math.Abs(dpi - 1600) > 10 ? Visibility.Visible : Visibility.Collapsed;
 
-        AimConversionsText.Text = string.Join("\n", res.Conversions.Select(c => $"{c.GameName,-15}: {c.Sens:0.000}"));
+        AimStretchMathText.Text = res.StretchVisualSpeedPct > 0.5
+            ? $"Esticado ({stretch.Label}): eixo X parece +{res.StretchVisualSpeedPct:0.0}% mais rápido (m_yaw 1:1 CS2: {res.CompensatedCs2MYaw:0.0000})."
+            : $"Tela nativa (X e Y 1:1 • HFOV efetivo: {res.EffectiveHFov:0.0}°).";
+        AimAdsText.Text = $"ADS/Zoom: {res.AdsRecommendation}";
+
+        AimConversionsPanel.Children.Clear();
+        foreach (var entry in res.Conversions)
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            bool isCurrent = entry.GameId.Equals(game.Id, StringComparison.OrdinalIgnoreCase);
+            var nameTb = new TextBlock
+            {
+                Text = isCurrent ? $"{entry.GameName} (atual)" : entry.GameName,
+                Foreground = isCurrent ? EmeraldBrush : SecondaryTextBrush,
+                FontFamily = new FontFamily("Segoe UI"),
+                FontSize = 9.6,
+                FontWeight = isCurrent ? FontWeights.SemiBold : FontWeights.Normal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(nameTb, 0);
+            row.Children.Add(nameTb);
+
+            var valTb = new TextBlock
+            {
+                Text = entry.Sens.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture),
+                Foreground = PrimaryTextBrush,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 6, 0)
+            };
+            Grid.SetColumn(valTb, 1);
+            row.Children.Add(valTb);
+
+            var copyBtn = new Button
+            {
+                Content = "📋",
+                Style = (Style)FindResource("PillButtonStyle"),
+                FontSize = 9,
+                Padding = new Thickness(5, 1, 5, 1),
+                ToolTip = $"Copiar '{entry.CopyCommand}'"
+            };
+            copyBtn.Click += (_, _) =>
+            {
+                Clipboard.SetText(entry.CopyCommand);
+                _osd.ShowMessage("\uE8C8", $"{entry.GameName}: '{entry.CopyCommand}' copiado!");
+            };
+            Grid.SetColumn(copyBtn, 2);
+            row.Children.Add(copyBtn);
+
+            AimConversionsPanel.Children.Add(row);
+        }
+    }
+
+    private void PsaModeCurrentSensBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _psaStartFromCurrentSens = true;
+        UpdateAimSubTabUi();
+    }
+
+    private void PsaModeMousepadBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _psaStartFromCurrentSens = false;
+        UpdateAimSubTabUi();
     }
 
     private void PsaStartBtn_Click(object sender, RoutedEventArgs e)
     {
         var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
         if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
-        if (!TryParseInvariantDouble(PsaMousepadInput.Text, out double padCm) || padCm < 12) padCm = 40;
 
-        double baseSens = SensitivityLabService.ComputeBaseSensFromMousepad(game.Id, dpi, padCm);
+        double baseSens;
+        if (_psaStartFromCurrentSens && TryParseInvariantDouble(AimSensInput.Text, out double curSens) && curSens > 0.005)
+        {
+            baseSens = curSens;
+        }
+        else
+        {
+            if (!TryParseInvariantDouble(PsaMousepadInput.Text, out double padCm) || padCm < 12) padCm = 40;
+            baseSens = SensitivityLabService.ComputeBaseSensFromMousepad(game.Id, dpi, padCm);
+        }
+
         _psaSession = new SensitivityLabService.PsaSession(game.Id, dpi, baseSens);
         PsaActiveBox.Visibility = Visibility.Visible;
         PsaChoiceGrid.Visibility = Visibility.Visible;
+        PsaAuxGrid.Visibility = Visibility.Visible;
         UpdatePsaUi();
     }
 
@@ -671,10 +1043,45 @@ public partial class MainWindow : Window
         UpdatePsaUi();
     }
 
+    private void PsaTieBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_psaSession == null) return;
+        _psaSession.ChooseTie();
+        UpdatePsaUi();
+    }
+
+    private void PsaUndoBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_psaSession == null) return;
+        if (_psaSession.Undo())
+        {
+            PsaChoiceGrid.Visibility = Visibility.Visible;
+            PsaAuxGrid.Visibility = Visibility.Visible;
+            UpdatePsaUi();
+        }
+    }
+
+    private void PsaCopyLowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_psaSession == null) return;
+        string val = _psaSession.LowSens.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        Clipboard.SetText(val);
+        _osd.ShowMessage("\uE8C8", $"Sens lenta copiada: {val}");
+    }
+
+    private void PsaCopyHighBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_psaSession == null) return;
+        string val = _psaSession.HighSens.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        Clipboard.SetText(val);
+        _osd.ShowMessage("\uE8C8", $"Sens rápida copiada: {val}");
+    }
+
     private void UpdatePsaUi()
     {
         if (_psaSession == null) return;
         var game = SensitivityLabService.GetGame(_psaSession.GameId);
+        PsaUndoBtn.IsEnabled = _psaSession.CanUndo;
 
         if (_psaSession.IsFinished)
         {
@@ -682,10 +1089,12 @@ public partial class MainWindow : Window
             double finalCm = (360.0 * 2.54) / (_psaSession.Dpi * finalSens * game.Yaw);
             PsaRoundText.Text = $"✓ PSA Concluído ({game.Name})!";
             PsaInstructionText.Text =
-                $"Sensibilidade ideal convergida (±1%): {finalSens:0.000} @ {_psaSession.Dpi:0} DPI ({finalCm:0.1} cm/360°). Já preenchida na calculadora acima!";
+                $"Sensibilidade ideal convergida (±1%): {finalSens:0.000} @ {_psaSession.Dpi:0} DPI ({finalCm:0.1} cm/360°). Já aplicada acima — agora valide na Arena abaixo!";
             PsaChoiceGrid.Visibility = Visibility.Collapsed;
+            PsaAuxGrid.Visibility = Visibility.Collapsed;
 
             AimSensInput.Text = finalSens.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+            SaveAimInputsToSettings();
             RecalculateSensitivityUi();
             ActivityLogService.Record("Mira PSA", $"{game.Name}: {finalSens:0.000} ({finalCm:0.1} cm/360°)");
             _osd.ShowMessage("\uE73E", $"PSA concluído: {finalSens:0.000} ({finalCm:0.1} cm/360°)");
@@ -695,68 +1104,260 @@ public partial class MainWindow : Window
         double lowCm = (360.0 * 2.54) / (_psaSession.Dpi * _psaSession.LowSens * game.Yaw);
         double highCm = (360.0 * 2.54) / (_psaSession.Dpi * _psaSession.HighSens * game.Yaw);
 
-        PsaRoundText.Text = $"Rodada {_psaSession.CurrentRound} de {_psaSession.TotalRounds} • Base atual: {_psaSession.BaseSens:0.000}";
+        PsaRoundText.Text = $"Rodada {_psaSession.CurrentRound} de {_psaSession.TotalRounds}  •  Centro: {_psaSession.BaseSens:0.000}";
         PsaInstructionText.Text =
-            "Teste as duas no treino (strafe A/D mirando num ponto fixo) e clique na que grudou mais natural:";
-        PsaChooseLowBtn.Content = $"Baixa: {_psaSession.LowSens:0.000} ({lowCm:0}cm)";
-        PsaChooseHighBtn.Content = $"Alta: {_psaSession.HighSens:0.000} ({highCm:0}cm)";
+            "Teste as duas no campo de treino (andando A/D mirando num ponto fixo) e escolha a que grudou melhor:";
+        PsaChooseLowBtn.Content = $"Lenta: {_psaSession.LowSens:0.000} ({lowCm:0}cm)";
+        PsaChooseHighBtn.Content = $"Rápida: {_psaSession.HighSens:0.000} ({highCm:0}cm)";
+    }
+
+    private void OpenAimArenaBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double dpi) || dpi < 100) dpi = 800;
+        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+
+        _dialogOpen = true;
+        try
+        {
+            var arena = new AimArenaWindow(game.Name, sens, dpi);
+            if (arena.ShowDialog() == true && arena.SuggestedSensToApply is double suggested && suggested > 0)
+            {
+                AimSensInput.Text = suggested.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+                SaveAimInputsToSettings();
+                RecalculateSensitivityUi();
+                AimArenaLastResultText.Text = $"✓ Sugestão da Arena aplicada: {suggested:0.000} ({game.Name}).";
+                AimArenaLastResultText.Visibility = Visibility.Visible;
+                ActivityLogService.Record("Mira Arena", $"Sensibilidade ajustada para {suggested:0.000} ({game.Name})");
+                _osd.ShowMessage("\uE73E", $"Sensibilidade ajustada para {suggested:0.000}!");
+            }
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
     }
 
     private void PollingTestBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_rawMouse.IsActive && !_rawMouse.IsMeasuringDpi)
+        if (_rawMouse.IsActive && _rawMouse.ActiveMode == RawLabMode.PollingRate)
         {
             StopRawMouseTest();
             return;
         }
 
-        if (_rawMouse.Start(this, dpiCalibrationMode: false))
+        if (_rawMouse.Start(this, RawLabMode.PollingRate))
         {
-            PollingTestBtn.Content = "Parar Teste Hz";
-            DpiCalibrateBtn.Content = "Medir DPI Real (10cm)";
-            RawMouseResultBox.Visibility = Visibility.Visible;
-            RawMousePrimaryText.Text = "Mova o mouse em círculos sobre esta janela...";
-            RawMouseDetailText.Text = "Medindo pacotes reais da porta USB via Raw Input.";
+            ResetSensorButtonLabels();
+            PollingTestBtn.Content = "Parar Polling";
+            RawPollingBox.Visibility = Visibility.Visible;
+            PollingPrimaryText.Text = "Mova o mouse em círculos contínuos sobre esta janela...";
+            PollingDetailText.Text = "Medindo pacotes reais da porta USB + Jitter P99 via Raw Input.";
+            PollingSparkline.Points.Clear();
         }
+    }
+
+    private void DpiDistanceCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _dpiDistanceCm = _dpiDistanceCm switch
+        {
+            10 => 20,
+            20 => 30,
+            _ => 10
+        };
+        DpiDistanceCycleBtn.Content = $"Distância: {_dpiDistanceCm} cm";
     }
 
     private void DpiCalibrateBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_rawMouse.IsActive && _rawMouse.IsMeasuringDpi)
+        if (_rawMouse.IsActive && _rawMouse.ActiveMode == RawLabMode.DpiRuler)
         {
-            double counts = _rawMouse.HorizontalRawCounts > 50 ? _rawMouse.HorizontalRawCounts : _rawMouse.TotalRawCounts;
             StopRawMouseTest();
-
-            if (counts < 50)
-            {
-                RawMousePrimaryText.Text = "Movimento insuficiente para medir DPI.";
-                RawMouseDetailText.Text = "Clique em Medir DPI, deslize o mouse exatamente 10 cm em linha reta e clique em Finalizar.";
-                return;
-            }
-
-            double realDpi = counts / (10.0 / 2.54);
-            if (!TryParseInvariantDouble(AimDpiInput.Text, out double nomDpi) || nomDpi < 100) nomDpi = 800;
-            if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
-
-            double devPct = ((realDpi - nomDpi) / nomDpi) * 100.0;
-            double correctedSens = sens * (nomDpi / realDpi);
-            string sign = devPct >= 0 ? "+" : "";
-
-            RawMousePrimaryText.Text = $"DPI Real medido: {realDpi:0} DPI (desvio {sign}{devPct:0.1}%)";
-            RawMouseDetailText.Text =
-                $"Counts brutos em 10 cm: {counts:0}\n" +
-                $"Para compensar o desvio do sensor ({nomDpi:0} → {realDpi:0} DPI), use sensibilidade {correctedSens:0.000}.";
-            ActivityLogService.Record("Mira DPI", $"DPI real medido: {realDpi:0} ({sign}{devPct:0.1}%)");
             return;
         }
 
-        if (_rawMouse.Start(this, dpiCalibrationMode: true))
+        if (_rawMouse.Start(this, RawLabMode.DpiRuler))
         {
-            DpiCalibrateBtn.Content = "Finalizar (10 cm)";
-            PollingTestBtn.Content = "Testar Polling (Hz)";
-            RawMouseResultBox.Visibility = Visibility.Visible;
-            RawMousePrimaryText.Text = "Medindo counts brutos (0 counts)...";
-            RawMouseDetailText.Text = "Encoste o mouse no 0 cm de uma régua no mousepad, arraste reto até 10 cm e clique em 'Finalizar (10 cm)'.";
+            ResetSensorButtonLabels();
+            DpiCalibrateBtn.Content = "Cancelar Medição";
+            ApplyRealDpiBtn.Visibility = Visibility.Collapsed;
+            RawDpiBox.Visibility = Visibility.Visible;
+            DpiPrimaryText.Text = $"ARMADO ({_dpiDistanceCm} cm) — Aguardando tecla ESPAÇO";
+            DpiDetailText.Text =
+                $"1. Encoste o mouse no 0 cm da régua.\n" +
+                $"2. Aperte ESPAÇO para iniciar e deslize reto até {_dpiDistanceCm} cm.\n" +
+                $"3. Aperte ESPAÇO novamente para finalizar (sem mover até botões!).";
+        }
+    }
+
+    private void ApplyRealDpiBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastMeasuredRealDpi < 100) return;
+        AimDpiInput.Text = Math.Round(_lastMeasuredRealDpi).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        _settings.Settings.AimMeasuredRealDpi = Math.Round(_lastMeasuredRealDpi);
+        SaveAimInputsToSettings();
+        RecalculateSensitivityUi();
+        _osd.ShowMessage("\uE73E", $"DPI Real ({Math.Round(_lastMeasuredRealDpi):0}) aplicado na calculadora!");
+    }
+
+    private void GripAngleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rawMouse.IsActive && _rawMouse.ActiveMode == RawLabMode.SensorRotation)
+        {
+            StopRawMouseTest();
+            return;
+        }
+
+        if (_rawMouse.Start(this, RawLabMode.SensorRotation))
+        {
+            ResetSensorButtonLabels();
+            GripAngleBtn.Content = "Cancelar Ângulo";
+            RawExtraBox.Visibility = Visibility.Visible;
+            ExtraPrimaryText.Text = "Ângulo da Pegada — 0/5 swipes (Aguardando ESPAÇO)";
+            ExtraDetailText.Text =
+                "Faça 5 swipes horizontais naturais: aperte ESPAÇO, deslize reto de um lado ao outro com sua pegada normal e aperte ESPAÇO ao parar.";
+        }
+    }
+
+    private void HiddenAccelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rawMouse.IsActive && _rawMouse.ActiveMode == RawLabMode.HiddenAccel)
+        {
+            StopRawMouseTest();
+            return;
+        }
+
+        if (_rawMouse.Start(this, RawLabMode.HiddenAccel))
+        {
+            ResetSensorButtonLabels();
+            HiddenAccelBtn.Content = "Cancelar Acel.";
+            RawExtraBox.Visibility = Visibility.Visible;
+            ExtraPrimaryText.Text = "Passo 1/2: Arrasto DEVAGAR (Aguardando ESPAÇO)";
+            ExtraDetailText.Text =
+                $"Encoste em uma marca fixa (ex: 15 cm), aperte ESPAÇO, arraste BEM DEVAGAR até a marca final e aperte ESPAÇO.";
+        }
+    }
+
+    private void HandleSensorLabSpaceKey()
+    {
+        if (!_rawMouse.IsActive || _rawMouse.ActiveMode == RawLabMode.PollingRate) return;
+
+        if (!_rawMouse.IsCapturing)
+        {
+            _rawMouse.StartCaptureSegment();
+            switch (_rawMouse.ActiveMode)
+            {
+                case RawLabMode.DpiRuler:
+                    DpiPrimaryText.Text = $"CAPTURANDO ({_dpiDistanceCm} cm)... deslize reto!";
+                    DpiDetailText.Text = "Quando chegar na marca final da régua, aperte ESPAÇO novamente.";
+                    break;
+                case RawLabMode.SensorRotation:
+                    ExtraPrimaryText.Text = $"Capturando swipe {_rawMouse.SwipeCount + 1}/5...";
+                    ExtraDetailText.Text = "Deslize naturalmente na horizontal e aperte ESPAÇO ao terminar o swipe.";
+                    break;
+                case RawLabMode.HiddenAccel:
+                    string pace = _rawMouse.AccelStep == 0 ? "DEVAGAR (Passo 1/2)" : "RÁPIDO (Passo 2/2)";
+                    ExtraPrimaryText.Text = $"Capturando arrasto {pace}...";
+                    ExtraDetailText.Text = "Chegue na mesma marca final e aperte ESPAÇO.";
+                    break;
+            }
+            return;
+        }
+
+        _rawMouse.EndCaptureSegment();
+        switch (_rawMouse.ActiveMode)
+        {
+            case RawLabMode.DpiRuler:
+                FinalizeDpiRulerMeasurement();
+                break;
+            case RawLabMode.SensorRotation:
+                UpdateGripAngleResult();
+                break;
+            case RawLabMode.HiddenAccel:
+                UpdateHiddenAccelResult();
+                break;
+        }
+    }
+
+    private void FinalizeDpiRulerMeasurement()
+    {
+        double counts = _rawMouse.EuclideanCounts;
+        double angleDeg = _rawMouse.VerticalDeviationDeg;
+        StopRawMouseTest();
+
+        if (counts < 80)
+        {
+            DpiPrimaryText.Text = "Movimento insuficiente para medir DPI.";
+            DpiDetailText.Text = "Clique em Preparar Medição, aperte ESPAÇO no 0 cm e deslize até a marca escolhida.";
+            ApplyRealDpiBtn.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        double realDpi = counts / (_dpiDistanceCm / 2.54);
+        _lastMeasuredRealDpi = realDpi;
+        if (!TryParseInvariantDouble(AimDpiInput.Text, out double nomDpi) || nomDpi < 100) nomDpi = 800;
+        if (!TryParseInvariantDouble(AimSensInput.Text, out double sens) || sens <= 0) sens = 0.35;
+
+        double devPct = ((realDpi - nomDpi) / nomDpi) * 100.0;
+        double correctedSens = sens * (nomDpi / realDpi);
+        string sign = devPct >= 0 ? "+" : "";
+        string angleWarn = angleDeg > 5.0
+            ? $"\n⚠️ Desvio vertical de {angleDeg:0.1}° — tente deslizar paralelo à borda da régua."
+            : "";
+
+        DpiPrimaryText.Text = $"DPI Real medido: {realDpi:0} DPI (desvio {sign}{devPct:0.1}%)";
+        DpiDetailText.Text =
+            $"Counts em {_dpiDistanceCm} cm: {counts:0} • Para compensar ({nomDpi:0} → {realDpi:0}), use sens {correctedSens:0.000}.{angleWarn}";
+        ApplyRealDpiBtn.Visibility = Visibility.Visible;
+        ActivityLogService.Record("Mira DPI", $"DPI real medido ({_dpiDistanceCm}cm): {realDpi:0} ({sign}{devPct:0.1}%)");
+    }
+
+    private void UpdateGripAngleResult()
+    {
+        int count = _rawMouse.SwipeCount;
+        double angle = _rawMouse.MedianGripAngleDeg;
+        if (count < 5)
+        {
+            ExtraPrimaryText.Text = $"Ângulo da Pegada — {count}/5 swipes (parcial: {angle:+0.0;-0.0;0.0}°)";
+            ExtraDetailText.Text = "Aperte ESPAÇO para iniciar o próximo swipe horizontal natural.";
+            return;
+        }
+
+        StopRawMouseTest();
+        string hint = Math.Abs(angle) < 1.5
+            ? "Pegada praticamente reta (0° de rotação necessária)."
+            : $"No software do mouse (Razer/Logitech/Pulsar/RawAccel), teste Sensor Rotation em {(-angle):+0.0;-0.0;0.0}° para compensar a inclinação da mão.";
+        ExtraPrimaryText.Text = $"Inclinação natural da sua pegada: {angle:+0.0;-0.0;0.0}°";
+        ExtraDetailText.Text = hint;
+        ActivityLogService.Record("Mira Sensor", $"Ângulo da pegada medido: {angle:+0.0;-0.0;0.0}°");
+    }
+
+    private void UpdateHiddenAccelResult()
+    {
+        if (_rawMouse.AccelStep == 1)
+        {
+            ExtraPrimaryText.Text = $"Passo 1 OK ({_rawMouse.SlowPassCounts:0} counts) • Passo 2/2: Arrasto RÁPIDO";
+            ExtraDetailText.Text =
+                "Volte o mouse exatamente à marca inicial, aperte ESPAÇO, dê um flick RÁPIDO até a mesma marca final e aperte ESPAÇO.";
+            return;
+        }
+
+        if (_rawMouse.AccelStep >= 2)
+        {
+            double slow = _rawMouse.SlowPassCounts;
+            double fast = _rawMouse.FastPassCounts;
+            double diff = _rawMouse.AccelDiffPercent;
+            StopRawMouseTest();
+
+            string verdict = Math.Abs(diff) <= 5.0
+                ? "✓ Zero aceleração oculta! Sensor 100% consistente entre devagar e rápido."
+                : diff > 5.0
+                    ? $"⚠️ Possível aceleração positiva (+{diff:0.1}% mais counts no rápido). Verifique 'Corrigir 1:1' e driver do mouse."
+                    : $"⚠️ Menos counts no arrasto rápido ({diff:0.1}%). Possível perda de tracking no mousepad ou ângulo irregular.";
+
+            ExtraPrimaryText.Text = $"Devagar: {slow:0} vs. Rápido: {fast:0} counts ({diff:+0.0;-0.0;0.0}%)";
+            ExtraDetailText.Text = verdict;
+            ActivityLogService.Record("Mira Sensor", $"Teste Aceleração Oculta: {diff:+0.0;-0.0;0.0}%");
         }
     }
 
@@ -768,28 +1369,44 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             if (!_rawMouse.IsActive) return;
-            if (_rawMouse.IsMeasuringDpi)
+
+            if (_rawMouse.ActiveMode == RawLabMode.PollingRate)
             {
-                double estDpi = _rawMouse.HorizontalRawCounts / (10.0 / 2.54);
-                RawMousePrimaryText.Text = $"Counts horizontais: {_rawMouse.HorizontalRawCounts} (est. {estDpi:0} DPI em 10 cm)";
+                string tierLabel = _rawMouse.NominalTierHz > 0 ? $"~{_rawMouse.NominalTierHz} Hz" : "Detectando...";
+                string stabilityText = _rawMouse.StabilityPercent >= 88
+                    ? "Estável"
+                    : _rawMouse.StabilityPercent >= 65 ? "Oscilando" : "Instável (cheque porta USB)";
+
+                PollingPrimaryText.Text = $"{_rawMouse.CurrentHz} Hz  •  Média: {_rawMouse.AverageHz:0} Hz  •  Pico: {_rawMouse.PeakHz} Hz";
+                PollingDetailText.Text =
+                    $"Porta USB ({tierLabel}): {_rawMouse.StabilityPercent:0}% estável ({stabilityText}) • Jitter P99: {_rawMouse.JitterP99Ms:0.00} ms";
+
+                if (_rawMouse.RecentHzSamples.Count >= 2)
+                {
+                    DrawSparkline(PollingSparkline, PollingSparklineCanvas, _rawMouse.RecentHzSamples.ToList());
+                }
             }
-            else
+            else if (_rawMouse.IsCapturing && _rawMouse.ActiveMode == RawLabMode.DpiRuler)
             {
-                string stability = _rawMouse.PeakHz >= 900 ? "Excelente (1000Hz+)"
-                    : _rawMouse.PeakHz >= 450 ? "Bom (500Hz)"
-                    : "Baixo (125Hz — verifique driver/USB)";
-                RawMousePrimaryText.Text = $"Polling Rate: {_rawMouse.CurrentHz} Hz  •  Pico: {_rawMouse.PeakHz} Hz";
-                RawMouseDetailText.Text = $"Estabilidade da porta USB: {stability}. Continue girando em círculos ou clique em Parar.";
+                double estDpi = _rawMouse.EuclideanCounts / (_dpiDistanceCm / 2.54);
+                DpiPrimaryText.Text = $"Capturando... {_rawMouse.EuclideanCounts:0} counts (est. {estDpi:0} DPI)";
             }
         });
+    }
+
+    private void ResetSensorButtonLabels()
+    {
+        PollingTestBtn.Content = "Testar Polling";
+        DpiCalibrateBtn.Content = "Preparar Medição (Espaço)";
+        GripAngleBtn.Content = "Ângulo da Pegada";
+        HiddenAccelBtn.Content = "Aceleração Oculta";
     }
 
     private void StopRawMouseTest()
     {
         if (!_rawMouse.IsActive) return;
         _rawMouse.Stop();
-        PollingTestBtn.Content = "Testar Polling (Hz)";
-        DpiCalibrateBtn.Content = "Medir DPI Real (10cm)";
+        ResetSensorButtonLabels();
     }
 
     private static bool TryParseInvariantDouble(string? text, out double value)
@@ -994,18 +1611,117 @@ public partial class MainWindow : Window
         ToggleStretchGuideBtn.Content = show ? "Ocultar Guia" : "Guia NVIDIA/AMD";
     }
 
+    private List<string> GetStretchTargetOptions()
+    {
+        var list = new List<string> { "__all__" };
+        foreach (string g in _settings.Settings.WatchedGameProcesses.OrderBy(GetFriendlyGameName))
+        {
+            list.Add(g);
+        }
+        return list;
+    }
+
+    private static string GetFriendlyGameName(string processName) => processName switch
+    {
+        "__all__" => "Todos os jogos FPS",
+        "VALORANT-Win64-Shipping" or "VALORANT" => "Valorant",
+        "cs2" => "CS2",
+        "FortniteClient-Win64-Shipping" => "Fortnite",
+        "r5apex" => "Apex Legends",
+        "RainbowSix" => "Rainbow Six",
+        "Overwatch" => "Overwatch 2",
+        "League of Legends" => "League of Legends",
+        "RocketLeague" => "Rocket League",
+        "TslGame" => "PUBG",
+        _ => processName
+    };
+
+    private string GetCurrentBoundStretchForTarget(string target)
+    {
+        if (target == "__all__")
+            return _settings.Settings.DefaultAutoStretchResolution ?? "";
+        return _settings.Settings.GameProfiles.TryGetValue(target, out var prof)
+            ? prof.StretchResolution
+            : "";
+    }
+
     private void UpdateQuickStretchButtonUi()
     {
         CurrentDisplayModeText.Text = $"Tela atual: {DisplayStretchService.GetCurrentModeLabel()}";
+
+        var targets = GetStretchTargetOptions();
+        _quickStretchGameIndex = Math.Clamp(_quickStretchGameIndex, 0, Math.Max(0, targets.Count - 1));
+        string selectedTarget = targets.Count > 0 ? targets[_quickStretchGameIndex] : "__all__";
+        QuickStretchGameCycleBtn.Content = $"Aplicar em: {GetFriendlyGameName(selectedTarget)}";
+
+        var activeEntries = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_settings.Settings.DefaultAutoStretchResolution))
+            activeEntries.Add($"Todos ({_settings.Settings.DefaultAutoStretchResolution})");
+        foreach (var kv in _settings.Settings.GameProfiles)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Value.StretchResolution))
+                activeEntries.Add($"{GetFriendlyGameName(kv.Key)} ({kv.Value.StretchResolution})");
+        }
+
+        if (activeEntries.Count > 0)
+        {
+            ActiveAutoStretchSummaryText.Text = $"✓ Auto-Stretch ativo: {string.Join(", ", activeEntries)}";
+            ActiveAutoStretchSummaryText.Foreground = EmeraldBrush;
+        }
+        else
+        {
+            ActiveAutoStretchSummaryText.Text = "⚠️ Nenhum jogo vinculado ainda — escolha o jogo, a resolução e clique em Ativar.";
+            ActiveAutoStretchSummaryText.Foreground = AmberBrush;
+        }
+
         if (_displayModes.Count == 0)
         {
             QuickStretchCycleBtn.Content = "Nenhum modo extra detectado";
             QuickStretchTestBtn.IsEnabled = false;
+            QuickStretchBindBtn.IsEnabled = false;
             return;
         }
+
         _quickStretchIndex = Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1);
-        QuickStretchCycleBtn.Content = _displayModes[_quickStretchIndex].DisplayLabel;
+        var mode = _displayModes[_quickStretchIndex];
+        QuickStretchCycleBtn.Content = mode.DisplayLabel;
         QuickStretchTestBtn.IsEnabled = true;
+        QuickStretchBindBtn.IsEnabled = true;
+
+        string boundKey = GetCurrentBoundStretchForTarget(selectedTarget);
+        if (string.IsNullOrWhiteSpace(boundKey))
+        {
+            QuickStretchBindBtn.Content = "Ativar";
+            QuickStretchBindBtn.Background = CreateFrozenBrush(_theme.Accent);
+        }
+        else if (boundKey.Equals(mode.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            QuickStretchBindBtn.Content = "Desativar";
+            QuickStretchBindBtn.Background = EmeraldBrush;
+        }
+        else
+        {
+            QuickStretchBindBtn.Content = "Atualizar";
+            QuickStretchBindBtn.Background = CreateFrozenBrush(_theme.Accent);
+        }
+    }
+
+    private void QuickStretchGameCycleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var targets = GetStretchTargetOptions();
+        if (targets.Count == 0) return;
+        _quickStretchGameIndex = (_quickStretchGameIndex + 1) % targets.Count;
+
+        // Se o jogo selecionado já tiver resolução salva, posiciona o seletor nela
+        string target = targets[_quickStretchGameIndex];
+        string bound = GetCurrentBoundStretchForTarget(target);
+        if (!string.IsNullOrWhiteSpace(bound))
+        {
+            int idx = _displayModes.FindIndex(m => m.Key.Equals(bound, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0) _quickStretchIndex = idx;
+        }
+
+        UpdateQuickStretchButtonUi();
     }
 
     private void QuickStretchCycleBtn_Click(object sender, RoutedEventArgs e)
@@ -1013,6 +1729,75 @@ public partial class MainWindow : Window
         if (_displayModes.Count == 0) return;
         _quickStretchIndex = (_quickStretchIndex + 1) % _displayModes.Count;
         UpdateQuickStretchButtonUi();
+    }
+
+    private void QuickStretchBindBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_displayModes.Count == 0) return;
+        var targets = GetStretchTargetOptions();
+        if (targets.Count == 0) return;
+
+        string target = targets[Math.Clamp(_quickStretchGameIndex, 0, targets.Count - 1)];
+        var mode = _displayModes[Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1)];
+        string currentBound = GetCurrentBoundStretchForTarget(target);
+        bool disabling = currentBound.Equals(mode.Key, StringComparison.OrdinalIgnoreCase);
+
+        if (target == "__all__")
+        {
+            _settings.Settings.DefaultAutoStretchResolution = disabling ? "" : mode.Key;
+        }
+        else
+        {
+            if (!_settings.Settings.GameProfiles.TryGetValue(target, out var prof))
+            {
+                prof = new GameProfile
+                {
+                    CloseBloatApps = _settings.Settings.GameModeCloseBloatApps,
+                    BoostPriority = _settings.Settings.GameModeBoostPriority,
+                    UseHighResTimer = _settings.Settings.AdvancedHighPrecisionTimer
+                };
+            }
+            prof.StretchResolution = disabling ? "" : mode.Key;
+            _settings.Settings.GameProfiles[target] = prof;
+        }
+
+        _manualNativeOverrideGame = null;
+        _settings.SaveSettings();
+        UpdateQuickStretchButtonUi();
+
+        string friendly = GetFriendlyGameName(target);
+        if (disabling)
+        {
+            if (DisplayStretchService.IsStretched &&
+                (target == "__all__" || string.Equals(_autoStretchedForGame, target, StringComparison.OrdinalIgnoreCase)))
+            {
+                _autoStretchedForGame = null;
+                DisplayStretchService.RestoreNativeResolution();
+                UpdateQuickStretchButtonUi();
+            }
+            ActivityLogService.Record("Auto-Stretch", $"Desativado para {friendly}");
+            _osd.ShowMessage("\uE7F4", $"Auto-Stretch desativado ({friendly})");
+        }
+        else
+        {
+            ActivityLogService.Record("Auto-Stretch", $"Ativado para {friendly}: {mode.DisplayLabel}");
+            var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+            var (matchedGame, _, stretchKey) = _gameMode.ResolveStretchTarget(runningProcs);
+            if (!string.IsNullOrEmpty(matchedGame) && !string.IsNullOrEmpty(stretchKey))
+            {
+                var (ok, msg) = DisplayStretchService.ApplyStretchMode(stretchKey);
+                if (ok)
+                {
+                    _autoStretchedForGame = matchedGame;
+                    UpdateQuickStretchButtonUi();
+                    _osd.ShowMessage("\uE7F4", $"Auto-Stretch aplicado agora: {DisplayStretchService.ActiveStretchLabel}");
+                    return;
+                }
+                _osd.ShowMessage("\uE7BA", msg);
+                return;
+            }
+            _osd.ShowMessage("\uE73E", $"Auto-Stretch salvo para {friendly} ({mode.Width}×{mode.Height})!");
+        }
     }
 
     private void QuickStretchTestBtn_Click(object sender, RoutedEventArgs e)
@@ -1029,6 +1814,11 @@ public partial class MainWindow : Window
     {
         _stretchTestTimer.Stop();
         _isStretchTesting = false;
+        if (!string.IsNullOrEmpty(_autoStretchedForGame))
+        {
+            _manualNativeOverrideGame = _autoStretchedForGame;
+            _autoStretchedForGame = null;
+        }
         var (ok, msg) = DisplayStretchService.RestoreNativeResolution();
         UpdateQuickStretchButtonUi();
         if (ok) ActivityLogService.Record("Resolução", msg);
@@ -2776,19 +3566,25 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrEmpty(_selectedProfileGame)) return;
 
+        _settings.Settings.GameProfiles.TryGetValue(_selectedProfileGame, out var existing);
         var profile = new GameProfile
         {
             CloseBloatApps = ProfileCloseBloatCheck.IsChecked == true,
             BoostPriority = ProfileBoostPriorityCheck.IsChecked == true,
             UseHighResTimer = ProfileHighResTimerCheck.IsChecked == true,
-            StretchResolution = _selectedProfileStretchKey
+            StretchResolution = _selectedProfileStretchKey,
+            AimDpi = existing?.AimDpi,
+            AimSens = existing?.AimSens,
+            AimFov = existing?.AimFov
         };
 
+        _manualNativeOverrideGame = null;
         _settings.Settings.GameProfiles[_selectedProfileGame] = profile;
         _settings.SaveSettings();
         GameProfileTitleText.Text = $"Perfil personalizado: {_selectedProfileGame}";
         StatusText.Text = $"Perfil salvo para {_selectedProfileGame}";
         RenderProcessTagLists();
+        UpdateQuickStretchButtonUi();
     }
 
     private void ResetGameProfileBtn_Click(object sender, RoutedEventArgs e)
@@ -2796,8 +3592,10 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(_selectedProfileGame)) return;
         _settings.Settings.GameProfiles.Remove(_selectedProfileGame);
         _selectedProfileStretchKey = "";
+        _manualNativeOverrideGame = null;
         _settings.SaveSettings();
         SelectGameProfile(_selectedProfileGame);
+        UpdateQuickStretchButtonUi();
         StatusText.Text = $"{_selectedProfileGame} voltou ao padrão global";
     }
 
@@ -3341,6 +4139,19 @@ public partial class MainWindow : Window
         if (_recordingHotkeyId != 0)
         {
             HandleHotkeyRecording(e);
+            return;
+        }
+
+        if (e.Key == Key.Space &&
+            !_settingsOpen &&
+            _activeTab == "aim" &&
+            _aimSubTab == "sensor" &&
+            _rawMouse.IsActive &&
+            _rawMouse.ActiveMode != RawLabMode.PollingRate &&
+            Keyboard.FocusedElement is not TextBox)
+        {
+            HandleSensorLabSpaceKey();
+            e.Handled = true;
             return;
         }
 

@@ -1,4 +1,4 @@
-# Guia Completo do Zefir `v2.2.0` (+ Mixers `v2.3.0`) ⚡🎯
+# Guia Completo do Zefir `v2.3.0` (+ Mixers `v2.3.0`) ⚡🎯
 
 > Documento de referência rápida para você continuar exatamente de onde paramos assim que chegar em casa!
 
@@ -23,14 +23,17 @@ Siga esta ordem rápida na primeira vez que abrir no seu PC:
 2. **Garanta a escala "Tela Inteira" no driver da GPU** (só faz 1 vez na vida):
    - **NVIDIA:** Painel de Controle NVIDIA → *Ajustar o tamanho e a posição da área de trabalho* → **Tela inteira** → *Executar escala em:* **GPU** → marque **Substituir o modo de escala definido por jogos e programas**.
    - **AMD:** AMD Adrenalin → *Jogos* → *Tela* → *Escala de GPU:* **Ativado** → *Modo de escala:* **Painel Completo**.
-3. **Configure seu Auto-Stretch por jogo:**
-   - Abra o Zefir → **Ajustes (engrenagem)** → em **Jogos monitorados**, clique no seu jogo FPS (ex.: `VALORANT-Win64-Shipping`, `cs2`, `FortniteClient-Win64-Shipping`).
-   - Escolha sua resolução esticada real (ex.: `1440×1080` ou `1280×960`) e clique em **`Testar 10s`** (reverte sozinho se você não confirmar!).
-   - Deixe o jogo em **Janela Sem Borda** — assim o Zefir estica 1 vez ao abrir o jogo, seu **Alt+Tab fica instantâneo sem nenhuma piscada**, e a resolução nativa volta sozinha quando você **fecha o jogo**!
-4. **Calibre sua mira na aba `🎯 Mira`:**
-   - Clique em **`Calibrar 1:1`** (garante ponteiro do Windows `6/11` + Aceleração OFF).
-   - Teste seu **Polling Rate (Hz)** e faça o **Medir DPI Real (10cm)** com uma régua no mousepad.
-   - Se quiser descobrir sua sensibilidade matemática ideal, rode o **Assistente PSA (7 rodadas)** no campo de treino do jogo.
+3. **Configure seu Auto-Stretch em 2 cliques:**
+   - Na própria aba **`⚡ Turbo`** → card **Auto-Stretch Real (FPS)**:
+     1. Escolha o jogo em **`Aplicar em:`** (ex.: `Valorant`, `CS2`, `Fortnite` ou `Todos os jogos FPS`).
+     2. Escolha a resolução esticada real (ex.: `1440×1080 (4:3) • 180 Hz`) e clique em **`Testar 10s`**.
+     3. Clique em **`Ativar`** (se o jogo já estiver aberto, aplica na hora!).
+   - Deixe o jogo em **Janela Sem Borda** *(no Valorant: modo Janela/Sem Borda + Preencher)* — assim o Zefir estica 1 vez ao abrir o jogo, seu **Alt+Tab fica instantâneo sem piscar**, e a resolução nativa volta sozinha quando você **fecha o jogo**!
+4. **Ache e valide sua sensibilidade perfeita na aba `🎯 Mira`:**
+   - Na barra superior, clique em **`Corrigir 1:1`** se o Windows não estiver em `6/11` + Aceleração OFF.
+   - Na sub-aba **`🧭 Achar Sens`**: digite seu DPI e sensibilidade atual → rode o **Assistente PSA (7 rodadas)** (com `Empate` e `Desfazer`) → clique em **`🎯 Abrir Arena de Diagnóstico (25s)`** para descobrir se você passa do alvo (*Overshoot*) ou para antes (*Undershoot*) e aplicar o ajuste exato.
+   - Na sub-aba **`🔄 Converter`**: alterne entre **Mesmo Giro (`cm/360°`)** e **Mesma Visão (`MDH 0%`)**, sincronize a proporção do Auto-Stretch e copie valores prontos para qualquer um dos 7 jogos.
+   - Na sub-aba **`🔬 Sensor`**: teste **Polling Rate (Hz) + Jitter P99 + Sparkline**, **DPI Real na Régua** usando a tecla **`ESPAÇO`** (sem contaminar com cliques!), **Ângulo da Pegada** e **Aceleração Oculta**.
 5. **Ative a sincronia opcional Zefir ↔ Mixers** *(se quiser)*:
    - No Zefir → **Ajustes** → marque **Sincronizar com Mixers** e escolha o volume de mídia de fundo no jogo (ex.: `20%`).
 6. **Salve seu Setup Ideal no Guardião:**
@@ -55,16 +58,14 @@ Siga esta ordem rápida na primeira vez que abrir no seu PC:
 
 ---
 
-### Aba 2 — `🎯 Mira` (Laboratório Matemático de Sensibilidade)
+### Aba 2 — `🎯 Mira` (Laboratório Guiado de Sensibilidade em 3 Sub-Abas)
 
-| Recurso | O que faz na prática |
+| Sub-Aba | O que faz na prática |
 |---|---|
-| **Calibração 1:1 do Mouse (Windows)** | Verifica e corrige em 1 clique o ponteiro do Windows para **`6/11` (escala exata 1:1)** e **Aceleração OFF**. |
-| **Calculadora Universal (`cm/360°`)** | Calcula seu **`cm/360°`** real e **`eDPI`**, classifica sua faixa biomecânica e converte sua sensibilidade exata entre **Valorant, CS2, Apex Legends, Fortnite, CoD/Warzone, Overwatch 2 e Rainbow Six**. |
-| **Detector Anti Pixel-Skipping + Dica `1600 DPI`** | Calcula quantos *counts/pixel* sua sensibilidade entrega. Se houver *pixel skipping* (ou DPI baixo), calcula o **equivalente exato em `1600 DPI`** (mesmo `cm/360°`, zero pulo de pixel e ~4 ms menos input lag). |
-| **Matemática da Tela Esticada + Zoom** | Mostra quantos `%` mais rápido o eixo X parece na proporção escolhida (`4:3` = `+33,3%`), o `m_yaw` 1:1 opcional (`0.0165`) e o multiplicador `Focal Length 0%` (`0.8189` no CS2). |
-| **Assistente PSA (Busca Binária em 7 Rodadas)** | A partir da largura útil do seu mousepad (cm), gera 7 pares *(Baixa vs. Alta)*. Você testa no treino mirando num ponto fixo em *strafe A/D* e escolhe qual grudou melhor — na 7ª rodada converge em **±1%** para sua sensibilidade ideal e preenche a calculadora! |
-| **Laboratório `Raw Input` (Polling Hz & DPI Real 10 cm)** | Usa `WM_INPUT` **exclusivamente enquanto a janela do Zefir está em foco durante o teste** (zero hook global / 0% risco anti-cheat):<br>• **Testar Polling (Hz):** gire o mouse sobre a janela para checar se a porta USB entrega `1000 Hz+` estáveis.<br>• **Medir DPI Real (10 cm):** encoste o mouse no `0 cm` de uma régua, deslize reto até `10 cm` e finalize — o Zefir revela seu **DPI real de fábrica**, o **% de desvio** e sua **sensibilidade corrigida**! |
+| **Base 1:1 do Windows** | Verifica e corrige em 1 clique o ponteiro para **`6/11` (escala exata 1:1)** e **Aceleração OFF** (e agora também é vigiado pelo Guardião de Setup). |
+| **`🧭 Achar Sens`** | **1. Seu Setup:** calcula `cm/360°`, `eDPI`, faixa biomecânica, detector de *pixel skipping* no centro da tela, botão `Converter p/ 1600 DPI` e `Salvar no Perfil`.<br>**2. Assistente PSA (7 Rodadas):** pode partir da sua **sensibilidade atual** ou do **mousepad**, com `Empate`, `Desfazer` e copiar rápido.<br>**3. Arena de Diagnóstico (25s):** testa seus flicks localmente em WPF e mede **Overshoot** (sens alta) vs. **Undershoot** (sens baixa) para sugerir o ajuste ideal. |
+| **`🔄 Converter`** | Converte entre **Valorant, CS2, Apex, Fortnite, CoD, OW2 e R6** por **Mesmo Giro (`cm/360°`)** ou **Mesma Visão (`MDH 0%`)**, aceita FOV customizado, puxa a proporção do Auto-Stretch, exibe recomendações de ADS/Zoom e copia com 1 clique. |
+| **`🔬 Sensor`** | Usa `WM_INPUT` **exclusivamente nesta janela durante o teste** (zero hook global / 0% risco anti-cheat):<br>• **Polling Rate (Hz):** média, pico, **Jitter P99 (ms)**, **% estabilidade USB** e **sparkline ao vivo** (suporta 1000–8000 Hz sem alocações).<br>• **DPI Real na Régua (10/20/30 cm):** acionado pela tecla **`ESPAÇO`** para zero erro de clique, alerta de inclinação e botão **Aplicar DPI Real**.<br>• **Ângulo da Pegada & Aceleração Oculta:** descobre a inclinação natural da sua mão (`Sensor Rotation`) e compara arrasto devagar vs. rápido. |
 
 ---
 

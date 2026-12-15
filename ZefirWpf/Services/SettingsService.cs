@@ -36,6 +36,17 @@ public class UserSettings
     public SetupSnapshot? SavedSetupSnapshot { get; set; }
     public bool AdvancedHighPrecisionTimer { get; set; } = false;
     public bool AutoSwitchPowerOnBattery { get; set; } = false;
+    public string DefaultAutoStretchResolution { get; set; } = "";
+
+    // Preferências da aba Mira (Laboratório de Sensibilidade)
+    public string AimGameId { get; set; } = "valorant";
+    public double AimDpi { get; set; } = 800;
+    public double AimMeasuredRealDpi { get; set; } = 0;
+    public double AimSens { get; set; } = 0.35;
+    public double AimFov { get; set; } = 0;
+    public double AimMousepadCm { get; set; } = 40;
+    public string AimConversionMode { get; set; } = "cm360";
+    public int AimStretchIndex { get; set; } = 2;
 
     // Sincronização opcional com outros softwares (ecossistema)
     public bool SyncWithMixers { get; set; } = false;
@@ -130,6 +141,7 @@ public class SettingsService
                         ? new Dictionary<string, GameProfile>(loaded.GameProfiles, StringComparer.OrdinalIgnoreCase)
                         : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
                     loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
+                    SanitizeAimSettings(loaded);
 
                     bool migrated = false;
                     if (loaded.SettingsSchemaVersion < 2)
@@ -222,6 +234,7 @@ public class SettingsService
                 : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
             loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
             loaded.SettingsSchemaVersion = 3;
+            SanitizeAimSettings(loaded);
 
             Settings = loaded;
             SaveSettings();
@@ -232,5 +245,24 @@ public class SettingsService
             App.LogError("SettingsService.ImportFromFile", ex);
             return (false, "Arquivo JSON inválido ou corrompido.");
         }
+    }
+
+    private static void SanitizeAimSettings(UserSettings s)
+    {
+        if (string.IsNullOrWhiteSpace(s.AimGameId)) s.AimGameId = "valorant";
+        s.AimDpi = double.IsFinite(s.AimDpi) ? Math.Clamp(s.AimDpi, 100, 32000) : 800;
+        s.AimMeasuredRealDpi = double.IsFinite(s.AimMeasuredRealDpi) && s.AimMeasuredRealDpi >= 100
+            ? Math.Clamp(s.AimMeasuredRealDpi, 100, 32000)
+            : 0;
+        s.AimSens = double.IsFinite(s.AimSens) ? Math.Clamp(s.AimSens, 0.001, 500) : 0.35;
+        s.AimFov = double.IsFinite(s.AimFov) && s.AimFov >= 40
+            ? Math.Clamp(s.AimFov, 40, 160)
+            : 0;
+        s.AimMousepadCm = double.IsFinite(s.AimMousepadCm) ? Math.Clamp(s.AimMousepadCm, 10, 120) : 40;
+        if (!string.Equals(s.AimConversionMode, "mdh0", StringComparison.OrdinalIgnoreCase))
+            s.AimConversionMode = "cm360";
+        else
+            s.AimConversionMode = "mdh0";
+        s.AimStretchIndex = Math.Clamp(s.AimStretchIndex, 0, 4);
     }
 }

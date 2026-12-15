@@ -2,6 +2,14 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.3.0] — 2026-12-14
+- **Auto-Stretch Real corrigido e direto no painel:** agora possui seletor de jogo + botão **Ativar** direto na aba `⚡ Turbo` (sem precisar entrar em Ajustes), roda de forma independente mesmo se o Modo Game automático estiver desligado, suporta aliases (`VALORANT` / `VALORANT-Win64-Shipping`, `Fortnite`, `R6`, `CoD`) e valida `ChangeDisplaySettingsExW` com fallback seguro + `DMDFO_STRETCH`.
+- **Nova aba `🎯 Mira` guiada em 3 sub-abas (`Achar Sens`, `Converter`, `Sensor`):** fluxo passo a passo muito mais intuitivo, com persistência automática em `settings.json` e por perfil de jogo.
+- **Assistente PSA aprimorado + Mini Arena de Diagnóstico (25s):** PSA pode partir da sua sensibilidade atual ou do mousepad, inclui **Empate**, **Desfazer rodada** e botão de copiar por opção; nova **Arena de Diagnóstico** WPF local mede **Overshoot vs. Undershoot** em 25s e sugere ajuste exato da sensibilidade.
+- **Matemática corrigida na Calculadora:** pixel skipping no centro da projeção perspectiva, FOV configurável, aspect ratio real do monitor, toggle **Mesmo Giro (`cm/360°`) vs. Mesma Visão (`MDH 0%`)**, recomendações ADS/Zoom e botão de copiar por jogo.
+- **Laboratório do Sensor (`WM_INPUT` zero hook global):** buffer nativo reutilizável (zero alocação em mouses 4K/8K), Polling Rate com **Jitter P99 + Estabilidade % + Sparkline ao vivo**, DPI Real (10/20/30 cm) acionado por **tecla Espaço** (sem erro de clique), **Ângulo da Pegada (`Sensor Rotation`)** e **Detector de Aceleração Oculta**.
+- **Guardião de Setup:** agora também vigia se o ponteiro do Windows saiu da escala `6/11` (`1:1`).
+
 ## [2.2.0] — 2026-12-14
 - **Nova aba `🎯 Mira` (Laboratório Matemático de Sensibilidade):** 100% nativo, zero hook global e 0% risco anti-cheat.
 - **Auditoria 1:1 do Mouse no Windows:** verifica e calibra em 1 clique o ponteiro para `6/11` (escala exata 1:1) e aceleração `OFF`.

@@ -89,6 +89,8 @@ public sealed class GameModeResult
     public int ClosedBackgroundApps { get; init; }
     public long RamFreedBytes { get; init; }
     public string? BoostedGameName { get; init; }
+    public string? StretchAppliedLabel { get; init; }
+    public string? StretchErrorMessage { get; init; }
 }
 
 public sealed class GameProfile
@@ -97,6 +99,9 @@ public sealed class GameProfile
     public bool BoostPriority { get; set; } = false;
     public bool UseHighResTimer { get; set; } = false;
     public string StretchResolution { get; set; } = ""; // ex: "1440x1080@144" ou "" = nativa
+    public double? AimDpi { get; set; }
+    public double? AimSens { get; set; }
+    public double? AimFov { get; set; }
 }
 
 public sealed class DisplayModeOption
@@ -190,6 +195,7 @@ public sealed class SetupSnapshot
     public bool GpoExcludeDrivers { get; set; }
     public bool GpoDisableWidgets { get; set; }
     public bool TrimEnabled { get; set; }
+    public bool MousePointer1To1 { get; set; } = true;
 }
 
 public sealed class SetupDriftItem

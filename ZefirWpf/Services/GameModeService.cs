@@ -249,10 +249,29 @@ public sealed class GameModeService
             AdvancedTweaksService.EnableHighPrecisionTimer();
         }
 
-        // Auto-Stretch Real por Jogo: aplica UMA VEZ ao abrir e só restaura ao fechar (Alt+Tab instantâneo em Janela Sem Borda)
-        if (profile != null && !string.IsNullOrWhiteSpace(profile.StretchResolution))
+        // Auto-Stretch Real por Jogo: resolve perfil individual ou resolução padrão global
+        string? stretchAppliedLabel = null;
+        string? stretchError = null;
+        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        var (_, stretchProfile, stretchKey) = ResolveStretchTarget(runningProcs, boostedGame);
+        if (!string.IsNullOrWhiteSpace(stretchKey))
         {
-            DisplayStretchService.ApplyStretchMode(profile.StretchResolution);
+            var (stretchOk, stretchMsg) = DisplayStretchService.ApplyStretchMode(stretchKey);
+            if (stretchOk)
+            {
+                stretchAppliedLabel = DisplayStretchService.ActiveStretchLabel ?? stretchKey;
+            }
+            else
+            {
+                stretchError = stretchMsg;
+                App.LogError("GameModeService.Activate.Stretch", new InvalidOperationException(stretchMsg));
+            }
+        }
+        else if (stretchProfile != null && !string.IsNullOrWhiteSpace(stretchProfile.StretchResolution))
+        {
+            var (stretchOk, stretchMsg) = DisplayStretchService.ApplyStretchMode(stretchProfile.StretchResolution);
+            if (stretchOk) stretchAppliedLabel = DisplayStretchService.ActiveStretchLabel;
+            else stretchError = stretchMsg;
         }
 
         // Sincronizações opcionais com outros softwares (somente se o usuário ativou)
@@ -290,7 +309,9 @@ public sealed class GameModeService
             PowerPlanLabel = planLabel,
             ClosedBackgroundApps = closedCount,
             RamFreedBytes = freedRam,
-            BoostedGameName = boostedGame
+            BoostedGameName = boostedGame,
+            StretchAppliedLabel = stretchAppliedLabel,
+            StretchErrorMessage = stretchError
         };
     }
 
@@ -473,6 +494,83 @@ public sealed class GameModeService
         }
 
         return null;
+    }
+
+    private static readonly Dictionary<string, string[]> ProcessAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["VALORANT-Win64-Shipping"] = new[] { "VALORANT-Win64-Shipping", "VALORANT" },
+        ["VALORANT"] = new[] { "VALORANT", "VALORANT-Win64-Shipping" },
+        ["FortniteClient-Win64-Shipping"] = new[] { "FortniteClient-Win64-Shipping", "FortniteClient-Win64-Shipping_EAC_EOS", "FortniteClient-Win64-Shipping_BE" },
+        ["Overwatch"] = new[] { "Overwatch", "Overwatch_loader" },
+        ["RainbowSix"] = new[] { "RainbowSix", "RainbowSix_Vulkan", "RainbowSix_DX11", "RainbowSix_BE" },
+        ["cod"] = new[] { "cod", "ModernWarfare", "BlackOps6" }
+    };
+
+    public static bool IsProcessOrAliasRunning(string configuredName, HashSet<string> runningProcesses)
+    {
+        if (string.IsNullOrWhiteSpace(configuredName) || runningProcesses.Count == 0) return false;
+        if (runningProcesses.Contains(configuredName)) return true;
+        if (ProcessAliases.TryGetValue(configuredName, out string[]? aliases))
+        {
+            foreach (string alias in aliases)
+            {
+                if (runningProcesses.Contains(alias)) return true;
+            }
+        }
+        return false;
+    }
+
+    public (string? MatchedGame, GameProfile? Profile, string StretchKey) ResolveStretchTarget(
+        HashSet<string> runningProcesses,
+        string? preferredGame = null)
+    {
+        if (runningProcesses.Count == 0)
+            return (null, null, "");
+
+        // 1. Prioriza o jogo explicitamente detectado, caso tenha perfil com Auto-Stretch
+        if (!string.IsNullOrWhiteSpace(preferredGame))
+        {
+            foreach (var kv in _settings.Settings.GameProfiles)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Value.StretchResolution) &&
+                    (kv.Key.Equals(preferredGame, StringComparison.OrdinalIgnoreCase) || IsProcessOrAliasRunning(kv.Key, runningProcesses)))
+                {
+                    return (kv.Key, kv.Value, kv.Value.StretchResolution);
+                }
+            }
+        }
+
+        // 2. Procura qualquer perfil configurado com resolução esticada que esteja rodando agora
+        foreach (var kv in _settings.Settings.GameProfiles)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Value.StretchResolution) &&
+                IsProcessOrAliasRunning(kv.Key, runningProcesses))
+            {
+                return (kv.Key, kv.Value, kv.Value.StretchResolution);
+            }
+        }
+
+        // 3. Fallback: resolução esticada global ("Todos os jogos FPS")
+        string globalStretch = _settings.Settings.DefaultAutoStretchResolution;
+        if (!string.IsNullOrWhiteSpace(globalStretch))
+        {
+            if (!string.IsNullOrWhiteSpace(preferredGame))
+            {
+                _settings.Settings.GameProfiles.TryGetValue(preferredGame, out var prefProf);
+                return (preferredGame, prefProf, globalStretch);
+            }
+
+            foreach (string watched in _settings.Settings.WatchedGameProcesses)
+            {
+                if (IsProcessOrAliasRunning(watched, runningProcesses))
+                {
+                    _settings.Settings.GameProfiles.TryGetValue(watched, out var wProf);
+                    return (watched, wProf, globalStretch);
+                }
+            }
+        }
+
+        return (null, null, "");
     }
 
     private static readonly HashSet<string> NeverKillShellProcesses = new(StringComparer.OrdinalIgnoreCase)

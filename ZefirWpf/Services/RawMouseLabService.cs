@@ -1,18 +1,28 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
 namespace Zefir.Services;
 
+public enum RawLabMode
+{
+    PollingRate,
+    DpiRuler,
+    SensorRotation,
+    HiddenAccel
+}
+
 /// <summary>
-/// Laboratório Nativo de Mouse via WM_INPUT (Raw Input — ZERO hook global, ZERO anti-cheat risk):
-/// - Só recebe eventos enquanto a janela do próprio Zefir está em foco e o teste está ativo.
-/// - Mede Polling Rate real (Hz) + estabilidade da porta USB.
-/// - Mede DPI Real do sensor (teste de 10 cm no mousepad via counts brutos de hardware).
-/// - Audita e corrige Velocidade do Ponteiro do Windows para 6/11 (escala exata 1:1) + Aceleração OFF.
+/// Laboratório Nativo de Mouse via WM_INPUT (Raw Input — ZERO hook global, ZERO risco anti-cheat):
+/// - Flags = 0: só recebe pacotes enquanto a janela do próprio Zefir está em foco e o teste está ativo.
+/// - Buffer nativo pré-alocado (zero AllocHGlobal por pacote em mouses 4000–8000 Hz).
+/// - Mede Polling Rate real (Hz médio, Pico, Jitter P99 em ms, % de estabilidade e sparkline).
+/// - Mede DPI Real na régua com gatilho por teclado (sem contaminar counts ao clicar em botões).
+/// - Mede Ângulo Natural da Pegada (Sensor Rotation) e detecta Aceleração Oculta (devagar vs rápido).
 /// </summary>
 public sealed class RawMouseLabService : IDisposable
 {
@@ -65,23 +75,67 @@ public sealed class RawMouseLabService : IDisposable
 
     private HwndSource? _source;
     private IntPtr _hwnd;
+    private IntPtr _rawBuffer = IntPtr.Zero;
+    private int _rawBufferSize;
     private bool _registered;
 
-    // Medição de Polling Rate
+    // Medição de Polling Rate & Jitter real
     private readonly Queue<long> _packetTimestamps = new();
+    private readonly Queue<double> _recentDeltaMs = new();
+    private readonly List<double> _hzSamples = new();
+    private long _lastPacketTs;
+    private long _lastSparkSampleTs;
     private int _peakHz;
 
-    // Medição de DPI Real (counts brutos)
-    private bool _measuringDpi;
+    // Medição por segmento (DPI / Rotação / Aceleração Oculta)
     private long _accumulatedDx;
     private long _accumulatedDy;
+    private readonly List<double> _swipeAnglesDeg = new();
 
     public bool IsActive => _registered;
-    public bool IsMeasuringDpi => _measuringDpi;
+    public RawLabMode ActiveMode { get; private set; }
+    public bool IsCapturing { get; private set; }
+
+    // Polling metrics
     public int CurrentHz { get; private set; }
     public int PeakHz => _peakHz;
-    public double TotalRawCounts => Math.Sqrt((double)_accumulatedDx * _accumulatedDx + (double)_accumulatedDy * _accumulatedDy);
-    public long HorizontalRawCounts => Math.Abs(_accumulatedDx);
+    public double AverageHz { get; private set; }
+    public double JitterP99Ms { get; private set; }
+    public double StabilityPercent { get; private set; }
+    public int NominalTierHz { get; private set; }
+    public IReadOnlyList<double> RecentHzSamples => _hzSamples;
+
+    // DPI / Counts metrics
+    public long RawDx => _accumulatedDx;
+    public long RawDy => _accumulatedDy;
+    public double EuclideanCounts => Math.Sqrt((double)_accumulatedDx * _accumulatedDx + (double)_accumulatedDy * _accumulatedDy);
+    public double VerticalDeviationDeg =>
+        Math.Abs(_accumulatedDx) + Math.Abs(_accumulatedDy) < 10
+            ? 0
+            : Math.Atan2(Math.Abs(_accumulatedDy), Math.Max(1.0, Math.Abs(_accumulatedDx))) * (180.0 / Math.PI);
+
+    // Sensor Rotation (Grip Angle)
+    public int SwipeCount => _swipeAnglesDeg.Count;
+    public double MedianGripAngleDeg
+    {
+        get
+        {
+            if (_swipeAnglesDeg.Count == 0) return 0;
+            var sorted = _swipeAnglesDeg.OrderBy(a => a).ToList();
+            int mid = sorted.Count / 2;
+            return sorted.Count % 2 == 0
+                ? (sorted[mid - 1] + sorted[mid]) / 2.0
+                : sorted[mid];
+        }
+    }
+
+    // Hidden Acceleration (arrasto lento vs rápido)
+    public int AccelStep { get; private set; } // 0 = aguardando lento, 1 = aguardando rápido, 2 = pronto
+    public double SlowPassCounts { get; private set; }
+    public double FastPassCounts { get; private set; }
+    public double AccelDiffPercent => SlowPassCounts > 50
+        ? ((FastPassCounts - SlowPassCounts) / SlowPassCounts) * 100.0
+        : 0;
 
     public event Action? SampleUpdated;
 
@@ -111,7 +165,7 @@ public sealed class RawMouseLabService : IDisposable
             int[] noAccel = { 0, 0, 0 };
             SystemParametersInfoArr(SpiSetMouse, 0, noAccel, SpifUpdateIniFile | SpifSendChange);
             TweaksService.SetTweak("disable_mouse_accel", true);
-            return (true, "Mouse do Windows calibrado em 6/11 (1:1) + Aceleração OFF!");
+            return (true, "Mouse calibrado em 6/11 (1:1) + Aceleração OFF!");
         }
         catch (Exception ex)
         {
@@ -120,7 +174,7 @@ public sealed class RawMouseLabService : IDisposable
         }
     }
 
-    public bool Start(Window hostWindow, bool dpiCalibrationMode)
+    public bool Start(Window hostWindow, RawLabMode mode)
     {
         Stop();
 
@@ -144,39 +198,125 @@ public sealed class RawMouseLabService : IDisposable
         if (!RegisterRawInputDevices(devices, 1, (uint)Marshal.SizeOf<RawInputDevice>()))
             return false;
 
+        EnsureBuffer(256);
+
+        ActiveMode = mode;
+        IsCapturing = mode == RawLabMode.PollingRate;
+
         _packetTimestamps.Clear();
+        _recentDeltaMs.Clear();
+        _hzSamples.Clear();
+        _lastPacketTs = 0;
+        _lastSparkSampleTs = 0;
         _peakHz = 0;
         CurrentHz = 0;
+        AverageHz = 0;
+        JitterP99Ms = 0;
+        StabilityPercent = 0;
+        NominalTierHz = 0;
+
         _accumulatedDx = 0;
         _accumulatedDy = 0;
-        _measuringDpi = dpiCalibrationMode;
+        _swipeAnglesDeg.Clear();
+        AccelStep = 0;
+        SlowPassCounts = 0;
+        FastPassCounts = 0;
+
         _registered = true;
         _source.AddHook(WndProc);
         return true;
     }
 
+    public void StartCaptureSegment()
+    {
+        _accumulatedDx = 0;
+        _accumulatedDy = 0;
+        IsCapturing = true;
+        SampleUpdated?.Invoke();
+    }
+
+    public void EndCaptureSegment()
+    {
+        if (!IsCapturing) return;
+        IsCapturing = false;
+
+        if (ActiveMode == RawLabMode.SensorRotation && EuclideanCounts >= 80)
+        {
+            double dx = _accumulatedDx;
+            double dy = _accumulatedDy;
+            if (dx < 0)
+            {
+                dx = -dx;
+                dy = -dy;
+            }
+            if (Math.Abs(dx) > 20)
+            {
+                double angle = Math.Atan2(dy, dx) * (180.0 / Math.PI);
+                _swipeAnglesDeg.Add(angle);
+            }
+        }
+        else if (ActiveMode == RawLabMode.HiddenAccel && EuclideanCounts >= 50)
+        {
+            if (AccelStep == 0)
+            {
+                SlowPassCounts = EuclideanCounts;
+                AccelStep = 1;
+            }
+            else if (AccelStep == 1)
+            {
+                FastPassCounts = EuclideanCounts;
+                AccelStep = 2;
+            }
+        }
+
+        SampleUpdated?.Invoke();
+    }
+
     public void Stop()
     {
-        if (!_registered) return;
-        _registered = false;
-        _measuringDpi = false;
-
-        try { _source?.RemoveHook(WndProc); } catch { }
-        try
+        if (_registered)
         {
-            var remove = new[]
+            _registered = false;
+            IsCapturing = false;
+
+            try { _source?.RemoveHook(WndProc); } catch { }
+            try
             {
-                new RawInputDevice
+                var remove = new[]
                 {
-                    UsagePage = HidUsagePageGeneric,
-                    Usage = HidUsageGenericMouse,
-                    Flags = RidevRemove,
-                    Target = IntPtr.Zero
-                }
-            };
-            RegisterRawInputDevices(remove, 1, (uint)Marshal.SizeOf<RawInputDevice>());
+                    new RawInputDevice
+                    {
+                        UsagePage = HidUsagePageGeneric,
+                        Usage = HidUsageGenericMouse,
+                        Flags = RidevRemove,
+                        Target = IntPtr.Zero
+                    }
+                };
+                RegisterRawInputDevices(remove, 1, (uint)Marshal.SizeOf<RawInputDevice>());
+            }
+            catch { }
         }
-        catch { }
+
+        FreeBuffer();
+    }
+
+    private void EnsureBuffer(int requiredSize)
+    {
+        if (_rawBuffer != IntPtr.Zero && _rawBufferSize >= requiredSize) return;
+        FreeBuffer();
+        int allocSize = Math.Max(256, requiredSize);
+        _rawBuffer = Marshal.AllocHGlobal(allocSize);
+        _rawBufferSize = allocSize;
+    }
+
+    private void FreeBuffer()
+    {
+        if (_rawBuffer != IntPtr.Zero)
+        {
+            Marshal.FreeHGlobal(_rawBuffer);
+            _rawBuffer = IntPtr.Zero;
+            _rawBufferSize = 0;
+        }
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -193,39 +333,32 @@ public sealed class RawMouseLabService : IDisposable
         uint headerSize = (uint)Marshal.SizeOf<RawInputHeader>();
         uint size = 0;
         GetRawInputData(hRawInput, RidInput, IntPtr.Zero, ref size, headerSize);
-        if (size < headerSize + 20 || size > 1024) return;
+        if (size < headerSize + 20 || size > 4096) return;
 
-        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        EnsureBuffer((int)size);
+        if (_rawBuffer == IntPtr.Zero) return;
+
         try
         {
-            if (GetRawInputData(hRawInput, RidInput, buf, ref size, headerSize) != size)
+            if (GetRawInputData(hRawInput, RidInput, _rawBuffer, ref size, headerSize) != size)
                 return;
 
-            uint dwType = (uint)Marshal.ReadInt32(buf, 0);
+            uint dwType = (uint)Marshal.ReadInt32(_rawBuffer, 0);
             if (dwType != RimTypeMouse) return;
 
             int mouseOffset = (int)headerSize;
-            ushort usFlags = (ushort)Marshal.ReadInt16(buf, mouseOffset);
-            // Apenas movimento relativo (mouse padrão)
-            if ((usFlags & 0x01) != 0) return;
+            ushort usFlags = (ushort)Marshal.ReadInt16(_rawBuffer, mouseOffset);
+            if ((usFlags & 0x01) != 0) return; // Apenas movimento relativo
 
-            int dx = Marshal.ReadInt32(buf, mouseOffset + 12);
-            int dy = Marshal.ReadInt32(buf, mouseOffset + 16);
+            int dx = Marshal.ReadInt32(_rawBuffer, mouseOffset + 12);
+            int dy = Marshal.ReadInt32(_rawBuffer, mouseOffset + 16);
             if (dx == 0 && dy == 0) return;
 
-            long now = Stopwatch.GetTimestamp();
-            long windowTicks = Stopwatch.Frequency; // 1 segundo
-
-            _packetTimestamps.Enqueue(now);
-            while (_packetTimestamps.Count > 0 && (now - _packetTimestamps.Peek()) > windowTicks)
+            if (ActiveMode == RawLabMode.PollingRate)
             {
-                _packetTimestamps.Dequeue();
+                UpdatePollingMetrics();
             }
-
-            CurrentHz = _packetTimestamps.Count;
-            if (CurrentHz > _peakHz) _peakHz = CurrentHz;
-
-            if (_measuringDpi)
+            else if (IsCapturing)
             {
                 _accumulatedDx += dx;
                 _accumulatedDy += dy;
@@ -234,10 +367,79 @@ public sealed class RawMouseLabService : IDisposable
             SampleUpdated?.Invoke();
         }
         catch { }
-        finally
+    }
+
+    private void UpdatePollingMetrics()
+    {
+        long now = Stopwatch.GetTimestamp();
+        long windowTicks = Stopwatch.Frequency;
+
+        if (_lastPacketTs > 0)
         {
-            Marshal.FreeHGlobal(buf);
+            double dtMs = (now - _lastPacketTs) * 1000.0 / Stopwatch.Frequency;
+            if (dtMs > 0.05 && dtMs < 100.0)
+            {
+                _recentDeltaMs.Enqueue(dtMs);
+                while (_recentDeltaMs.Count > 160)
+                    _recentDeltaMs.Dequeue();
+            }
         }
+        _lastPacketTs = now;
+
+        _packetTimestamps.Enqueue(now);
+        while (_packetTimestamps.Count > 0 && (now - _packetTimestamps.Peek()) > windowTicks)
+        {
+            _packetTimestamps.Dequeue();
+        }
+
+        CurrentHz = _packetTimestamps.Count;
+        if (CurrentHz > _peakHz) _peakHz = CurrentHz;
+
+        // Amostra sparkline a cada ~120 ms
+        if (_lastSparkSampleTs == 0 || (now - _lastSparkSampleTs) >= (Stopwatch.Frequency / 8))
+        {
+            _lastSparkSampleTs = now;
+            _hzSamples.Add(CurrentHz);
+            if (_hzSamples.Count > 40) _hzSamples.RemoveAt(0);
+        }
+
+        if (_recentDeltaMs.Count >= 12)
+        {
+            double avgDt = _recentDeltaMs.Average();
+            AverageHz = avgDt > 0 ? 1000.0 / avgDt : CurrentHz;
+
+            int refTier = DetectNominalTier(_peakHz);
+            NominalTierHz = refTier;
+            double expectedDt = 1000.0 / refTier;
+
+            var deviations = _recentDeltaMs
+                .Select(dt => Math.Abs(dt - expectedDt))
+                .OrderBy(d => d)
+                .ToList();
+
+            int p99Idx = Math.Clamp((int)Math.Floor(deviations.Count * 0.99), 0, deviations.Count - 1);
+            JitterP99Ms = deviations[p99Idx];
+
+            int stableCount = _recentDeltaMs.Count(dt => Math.Abs(dt - expectedDt) <= Math.Max(0.25, expectedDt * 0.35));
+            StabilityPercent = (stableCount * 100.0) / _recentDeltaMs.Count;
+        }
+    }
+
+    private static int DetectNominalTier(int peakHz)
+    {
+        int[] tiers = { 125, 250, 500, 1000, 2000, 4000, 8000 };
+        int best = 1000;
+        int bestDiff = int.MaxValue;
+        foreach (int t in tiers)
+        {
+            int diff = Math.Abs(peakHz - t);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                best = t;
+            }
+        }
+        return best;
     }
 
     public void Dispose() => Stop();

@@ -401,14 +401,41 @@
                                                    FontFamily="Segoe UI"
                                                    FontSize="10.2"
                                                    FontWeight="SemiBold"
-                                                   Margin="0,0,0,3"/>
+                                                   Margin="0,0,0,2"/>
 
-                                        <TextBlock Text="Aplica a resolução esticada ao abrir o jogo e restaura SOMENTE ao fechar — garantindo Alt+Tab instantâneo sem piscar em Janela Sem Borda. Configure por jogo em Ajustes → Jogos monitorados."
-                                                   Foreground="#9E9AB6"
+                                        <TextBlock x:Name="ActiveAutoStretchSummaryText"
+                                                   Text="Nenhum jogo vinculado — escolha o jogo, a resolução e clique em Ativar."
+                                                   Foreground="#FBBF24"
                                                    FontFamily="Segoe UI"
-                                                   FontSize="9.5"
+                                                   FontSize="9.4"
                                                    TextWrapping="Wrap"
-                                                   Margin="0,0,0,7"/>
+                                                   Margin="0,0,0,6"/>
+
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="QuickStretchGameCycleBtn"
+                                                    Grid.Column="0"
+                                                    Content="Aplicar em: Todos os jogos FPS"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.6"
+                                                    Height="25"
+                                                    Margin="0,0,4,0"
+                                                    ToolTip="Escolha em qual jogo a resolução esticada será aplicada automaticamente ao abrir"
+                                                    Click="QuickStretchGameCycleBtn_Click"/>
+                                            <Button x:Name="QuickStretchBindBtn"
+                                                    Grid.Column="1"
+                                                    Content="Ativar"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Background="{DynamicResource AccentBrush}"
+                                                    FontWeight="SemiBold"
+                                                    FontSize="9.6"
+                                                    Height="25"
+                                                    Padding="10,2"
+                                                    Click="QuickStretchBindBtn_Click"/>
+                                        </Grid>
 
                                         <Grid Margin="0,0,0,6">
                                             <Grid.ColumnDefinitions>
@@ -420,8 +447,8 @@
                                                     Grid.Column="0"
                                                     Content="Selecionar resolução..."
                                                     Style="{StaticResource PillButtonStyle}"
-                                                    FontSize="9.8"
-                                                    Height="26"
+                                                    FontSize="9.6"
+                                                    Height="25"
                                                     Margin="0,0,4,0"
                                                     ToolTip="Clique para alternar entre resoluções esticadas reais do seu monitor"
                                                     Click="QuickStretchCycleBtn_Click"/>
@@ -429,8 +456,8 @@
                                                     Grid.Column="1"
                                                     Content="Testar 10s"
                                                     Style="{StaticResource PillButtonStyle}"
-                                                    FontSize="9.5"
-                                                    Height="26"
+                                                    FontSize="9.4"
+                                                    Height="25"
                                                     Padding="7,2"
                                                     Margin="0,0,4,0"
                                                     Click="QuickStretchTestBtn_Click"/>
@@ -438,8 +465,8 @@
                                                     Grid.Column="2"
                                                     Content="Nativa"
                                                     Style="{StaticResource PillButtonStyle}"
-                                                    FontSize="9.5"
-                                                    Height="26"
+                                                    FontSize="9.4"
+                                                    Height="25"
                                                     Padding="7,2"
                                                     ToolTip="Restaurar resolução nativa agora"
                                                     Click="RestoreNativeResBtn_Click"/>
@@ -458,7 +485,7 @@
                                                 <Run Text="Para esticar de verdade sem barras pretas:" FontWeight="SemiBold" Foreground="#F4F4F8"/><LineBreak/>
                                                 <Run Text="• NVIDIA: Painel de Controle NVIDIA → Ajustar tamanho e posição da área de trabalho → Tela Inteira → Escala: GPU → marque 'Substituir modo de escala'."/><LineBreak/>
                                                 <Run Text="• AMD: Adrenalin → Jogos → Tela → Escala de GPU: Ativado → Modo de escala: Painel Completo."/><LineBreak/>
-                                                <Run Text="• No jogo (ex: Valorant/CS2): use Janela Sem Borda + escolha a resolução esticada no perfil desse jogo em Ajustes."/>
+                                                <Run Text="• Valorant / CS2: deixe o jogo em Janela Sem Borda (no Valorant, modo Janela/Sem Borda + Preencher), escolha o jogo + resolução acima e clique em Ativar!"/>
                                             </TextBlock>
                                         </Border>
                                     </StackPanel>
@@ -556,116 +583,258 @@
                             </StackPanel>
                         </ScrollViewer>
 
-                        <!-- ========== TAB 2: LABORATÓRIO MATEMÁTICO DE MIRA & SENSIBILIDADE ========== -->
+                        <!-- ========== TAB 2: LABORATÓRIO GUIADO DE MIRA & SENSIBILIDADE ========== -->
                         <ScrollViewer x:Name="AimTabPanel"
                                       Visibility="Collapsed"
                                       VerticalScrollBarVisibility="Hidden"
                                       HorizontalScrollBarVisibility="Disabled"
                                       Padding="10,8">
                             <StackPanel>
-                                <!-- Card 1: Auditoria 1:1 do Mouse no Windows -->
-                                <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                <!-- Barra compacta: Auditoria 1:1 do Mouse no Windows -->
+                                <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="9,7" Margin="0,0,0,7">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                                            <TextBlock Text="Calibração 1:1 do Mouse (Windows)" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"/>
-                                            <TextBlock x:Name="MouseAuditStatusText" Text="Verificando ponteiro 6/11 e aceleração..." Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.6" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            <TextBlock Text="Base 1:1 do Windows (Anti-Aceleração)" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="MouseAuditStatusText" Text="Verificando..." Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.3" TextWrapping="Wrap" Margin="0,1,0,0"/>
                                         </StackPanel>
-                                        <Button x:Name="FixMouse1To1Btn" Grid.Column="1" Content="Calibrar 1:1" Style="{StaticResource PillButtonStyle}" FontSize="9.6" Padding="8,3" VerticalAlignment="Center" Click="FixMouse1To1Btn_Click"/>
+                                        <Button x:Name="FixMouse1To1Btn" Grid.Column="1" Content="Corrigir 1:1" Style="{StaticResource PillButtonStyle}" FontSize="9.3" Padding="8,3" VerticalAlignment="Center" Click="FixMouse1To1Btn_Click"/>
                                     </Grid>
                                 </Border>
 
-                                <!-- Card 2: Calculadora Universal (cm/360°, Anti Pixel-Skipping, Esticado & Conversor) -->
-                                <Border Background="#7C1C1A28" BorderBrush="#338B5CF6" BorderThickness="1" CornerRadius="3" Padding="10,9" Margin="0,0,0,8">
-                                    <StackPanel>
-                                        <TextBlock Text="Calculadora Matemática de Sensibilidade" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,2"/>
-                                        <TextBlock Text="Calcula cm/360° exato, detecta pixel skipping, converte entre jogos FPS e calcula fator da resolução esticada." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,7"/>
+                                <!-- Navegação das 3 Sub-Abas de Mira -->
+                                <UniformGrid Columns="3" Margin="0,0,0,8">
+                                    <Button x:Name="AimSubFinderBtn" Tag="finder" Content="🧭 Achar Sens" Style="{StaticResource PillButtonStyle}" Height="25" FontSize="9.6" FontWeight="SemiBold" Margin="0,0,3,0" Click="AimSubTab_Click"/>
+                                    <Button x:Name="AimSubConvertBtn" Tag="convert" Content="🔄 Converter" Style="{StaticResource PillButtonStyle}" Height="25" FontSize="9.6" FontWeight="SemiBold" Margin="0,0,3,0" Click="AimSubTab_Click"/>
+                                    <Button x:Name="AimSubSensorBtn" Tag="sensor" Content="🔬 Sensor" Style="{StaticResource PillButtonStyle}" Height="25" FontSize="9.6" FontWeight="SemiBold" Click="AimSubTab_Click"/>
+                                </UniformGrid>
 
-                                        <Grid Margin="0,0,0,6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="68"/>
-                                                <ColumnDefinition Width="68"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Button x:Name="AimGameCycleBtn" Grid.Column="0" Content="Valorant" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="10" Margin="0,0,4,0" ToolTip="Clique para trocar o jogo de origem" Click="AimGameCycleBtn_Click"/>
-                                            <TextBox x:Name="AimDpiInput" Grid.Column="1" Text="800" Height="26" Padding="5,3" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10.5" VerticalContentAlignment="Center" ToolTip="Seu DPI atual (ex: 800 ou 1600)"/>
-                                            <TextBox x:Name="AimSensInput" Grid.Column="2" Text="0.35" Height="26" Padding="5,3" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10.5" VerticalContentAlignment="Center" ToolTip="Sua sensibilidade no jogo"/>
-                                        </Grid>
+                                <!-- ===== SUB-ABA 1: ACHAR MINHA SENSIBILIDADE PERFEITA ===== -->
+                                <StackPanel x:Name="AimSubFinderPanel" Visibility="Visible">
+                                    <!-- Passo 1: Setup Atual -->
+                                    <Border Background="#7C1C1A28" BorderBrush="#338B5CF6" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="1. Seu Setup Atual" Foreground="#DDD6FE" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="66"/>
+                                                    <ColumnDefinition Width="66"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                                    <TextBlock Text="Jogo" Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9" Margin="0,0,0,2"/>
+                                                    <Button x:Name="AimGameCycleBtn" Content="Valorant" Style="{StaticResource PillButtonStyle}" Height="25" FontSize="9.8" ToolTip="Clique para trocar o jogo" Click="AimGameCycleBtn_Click"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="0,0,4,0">
+                                                    <TextBlock Text="DPI" Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9" Margin="0,0,0,2"/>
+                                                    <TextBox x:Name="AimDpiInput" Text="800" Height="25" Padding="5,2" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10.2" VerticalContentAlignment="Center" LostFocus="AimInput_LostFocus" KeyDown="AimInput_KeyDown"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Sens atual" Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9" Margin="0,0,0,2"/>
+                                                    <TextBox x:Name="AimSensInput" Text="0.35" Height="25" Padding="5,2" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10.2" VerticalContentAlignment="Center" LostFocus="AimInput_LostFocus" KeyDown="AimInput_KeyDown"/>
+                                                </StackPanel>
+                                            </Grid>
 
-                                        <Grid Margin="0,0,0,7">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Button x:Name="AimStretchCycleBtn" Grid.Column="0" Content="Proporção: 4:3 (1440×1080 / 1280×960)" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="9.6" Margin="0,0,5,0" ToolTip="Clique para trocar a proporção esticada" Click="AimStretchCycleBtn_Click"/>
-                                            <Button Grid.Column="1" Content="Calcular" Style="{StaticResource PillButtonStyle}" Background="{DynamicResource AccentBrush}" FontWeight="SemiBold" Height="26" Padding="10,2" Click="CalculateSensBtn_Click"/>
-                                        </Grid>
+                                            <Border Background="#440E0C18" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="AimCm360Text" Text="46,6 cm/360°  •  eDPI: 280" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11.5" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="AimZoneText" Text="" Foreground="#34D399" FontFamily="Segoe UI" FontSize="9.4" TextWrapping="Wrap" Margin="0,2,0,3"/>
+                                                    <TextBlock x:Name="AimPixelSkipText" Text="" Foreground="#FBBF24" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <Button x:Name="AimUse1600DpiBtn" Content="Converter p/ 1600 DPI" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="7,2" Margin="0,0,5,0" Click="AimUse1600DpiBtn_Click"/>
+                                                        <Button x:Name="AimSaveProfileBtn" Content="Salvar no Perfil" Style="{StaticResource PillButtonStyle}" FontSize="9.2" Padding="7,2" Click="AimSaveProfileBtn_Click"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
 
-                                        <Border x:Name="AimCalcResultBox" Background="#440E0C18" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
-                                            <StackPanel>
-                                                <TextBlock x:Name="AimCm360Text" Text="46,6 cm/360°  •  eDPI: 280" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11.5" FontWeight="SemiBold"/>
-                                                <TextBlock x:Name="AimZoneText" Text="" Foreground="#34D399" FontFamily="Segoe UI" FontSize="9.6" TextWrapping="Wrap" Margin="0,2,0,4"/>
-                                                <TextBlock x:Name="AimPixelSkipText" Text="" Foreground="#FBBF24" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                                <TextBlock x:Name="AimStretchMathText" Text="" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,5"/>
-                                                <TextBlock Text="Mesma memória muscular (cm/360°) em outros jogos:" Foreground="#DDD6FE" FontFamily="Segoe UI" FontSize="9.5" FontWeight="SemiBold" Margin="0,0,0,2"/>
-                                                <TextBlock x:Name="AimConversionsText" Text="" Foreground="#D4D0E6" FontFamily="Consolas" FontSize="9.6" TextWrapping="Wrap"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
+                                    <!-- Passo 2: Assistente PSA (7 Rodadas) -->
+                                    <Border Background="#661C1A28" BorderBrush="#3310B981" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="2. Assistente PSA (Descubra sua Sens em 7 Rodadas)" Foreground="#D1FAE5" FontFamily="Segoe UI" FontSize="10.8" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                            <TextBlock Text="Compara pares mais lentos/rápidos para achar exatamente o valor que sua mão controla melhor (±1%)." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,0,0,6"/>
 
-                                <!-- Card 3: Assistente PSA (Busca Binária em 7 Rodadas) -->
-                                <Border Background="#661C1A28" BorderBrush="#3310B981" BorderThickness="1" CornerRadius="3" Padding="10,9" Margin="0,0,0,8">
-                                    <StackPanel>
-                                        <TextBlock Text="Assistente PSA (Busca Binária em 7 Rodadas)" Foreground="#D1FAE5" FontFamily="Segoe UI" FontSize="11.2" FontWeight="SemiBold" Margin="0,0,0,2"/>
-                                        <TextBlock Text="Algoritmo matemático que converge em 7 comparações para a sensibilidade exata que sua mão controla melhor (±1%)." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                <Button x:Name="PsaModeCurrentSensBtn" Content="Partir da minha Sens" Style="{StaticResource PillButtonStyle}" Height="23" FontSize="9.2" Margin="0,0,3,0" Click="PsaModeCurrentSensBtn_Click"/>
+                                                <Button x:Name="PsaModeMousepadBtn" Content="Partir do Mousepad" Style="{StaticResource PillButtonStyle}" Height="23" FontSize="9.2" Margin="3,0,0,0" Click="PsaModeMousepadBtn_Click"/>
+                                            </UniformGrid>
 
-                                        <Grid Margin="0,0,0,6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="52"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Mousepad útil (cm):" Foreground="#C8C4DC" FontFamily="Segoe UI" FontSize="9.8" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBox x:Name="PsaMousepadInput" Grid.Column="1" Text="40" Height="25" Padding="5,2" Margin="0,0,6,0" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="10" VerticalContentAlignment="Center"/>
-                                            <Button x:Name="PsaStartBtn" Grid.Column="2" Content="Iniciar PSA (7 rodadas)" Style="{StaticResource PillButtonStyle}" Height="25" FontSize="9.8" Click="PsaStartBtn_Click"/>
-                                        </Grid>
+                                            <Grid x:Name="PsaMousepadRow" Visibility="Collapsed" Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="52"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Largura útil (cm):" Foreground="#C8C4DC" FontFamily="Segoe UI" FontSize="9.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <TextBox x:Name="PsaMousepadInput" Grid.Column="1" Text="40" Height="23" Padding="5,1" Margin="0,0,6,0" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="9.8" VerticalContentAlignment="Center"/>
+                                                <TextBlock Text="(giro de 360°)" Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9" VerticalAlignment="Center" Grid.Column="2"/>
+                                            </Grid>
 
-                                        <Border x:Name="PsaActiveBox" Visibility="Collapsed" Background="#440E0C18" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,7">
-                                            <StackPanel>
-                                                <TextBlock x:Name="PsaRoundText" Text="Rodada 1 de 7" Foreground="#34D399" FontFamily="Segoe UI" FontSize="10.2" FontWeight="SemiBold" Margin="0,0,0,2"/>
-                                                <TextBlock x:Name="PsaInstructionText" Text="Teste as duas no treino (strafe A/D mirando num ponto fixo) e clique na que grudou melhor:" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.4" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                                <UniformGrid x:Name="PsaChoiceGrid" Columns="2">
-                                                    <Button x:Name="PsaChooseLowBtn" Content="Baixa: --" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="10" FontWeight="SemiBold" Margin="0,0,4,0" Click="PsaChooseLowBtn_Click"/>
-                                                    <Button x:Name="PsaChooseHighBtn" Content="Alta: --" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="10" FontWeight="SemiBold" Margin="4,0,0,0" Click="PsaChooseHighBtn_Click"/>
-                                                </UniformGrid>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
+                                            <Button x:Name="PsaStartBtn" Content="Iniciar Assistente PSA (7 rodadas)" Style="{StaticResource PillButtonStyle}" Background="#2210B981" Height="26" FontSize="9.8" FontWeight="SemiBold" Click="PsaStartBtn_Click"/>
 
-                                <!-- Card 4: Laboratório Real do Mouse (Raw Input — Polling Rate Hz + DPI Real 10 cm) -->
-                                <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,9">
-                                    <StackPanel>
-                                        <TextBlock Text="Laboratório Real do Mouse (Raw Input)" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11.2" FontWeight="SemiBold" Margin="0,0,0,2"/>
-                                        <TextBlock Text="Leitura direta de hardware (apenas nesta janela — zero hook global / 0% risco anti-cheat)." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.4" TextWrapping="Wrap" Margin="0,0,0,7"/>
+                                            <Border x:Name="PsaActiveBox" Visibility="Collapsed" Background="#440E0C18" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,7" Margin="0,6,0,0">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="PsaRoundText" Text="Rodada 1 de 7" Foreground="#34D399" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                                    <TextBlock x:Name="PsaInstructionText" Text="Teste as duas no treino (strafe A/D mirando num ponto fixo) e clique na que grudou melhor:" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,0,0,6"/>
 
-                                        <UniformGrid Columns="2" Margin="0,0,0,6">
-                                            <Button x:Name="PollingTestBtn" Content="Testar Polling (Hz)" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="9.8" Margin="0,0,4,0" Click="PollingTestBtn_Click"/>
-                                            <Button x:Name="DpiCalibrateBtn" Content="Medir DPI Real (10cm)" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="9.8" Margin="4,0,0,0" Click="DpiCalibrateBtn_Click"/>
-                                        </UniformGrid>
+                                                    <Grid x:Name="PsaChoiceGrid" Margin="0,0,0,5">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="6"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Button x:Name="PsaChooseLowBtn" Grid.Column="0" Content="Lenta: --" Style="{StaticResource PillButtonStyle}" Height="27" FontSize="9.6" FontWeight="SemiBold" Click="PsaChooseLowBtn_Click"/>
+                                                        <Button x:Name="PsaCopyLowBtn" Grid.Column="1" Content="📋" Style="{StaticResource PillButtonStyle}" Height="27" Padding="6,2" FontSize="9.5" Margin="2,0,0,0" ToolTip="Copiar valor lento" Click="PsaCopyLowBtn_Click"/>
+                                                        <Button x:Name="PsaChooseHighBtn" Grid.Column="3" Content="Rápida: --" Style="{StaticResource PillButtonStyle}" Height="27" FontSize="9.6" FontWeight="SemiBold" Click="PsaChooseHighBtn_Click"/>
+                                                        <Button x:Name="PsaCopyHighBtn" Grid.Column="4" Content="📋" Style="{StaticResource PillButtonStyle}" Height="27" Padding="6,2" FontSize="9.5" Margin="2,0,0,0" ToolTip="Copiar valor rápido" Click="PsaCopyHighBtn_Click"/>
+                                                    </Grid>
 
-                                        <Border x:Name="RawMouseResultBox" Visibility="Collapsed" Background="#440E0C18" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
-                                            <StackPanel>
-                                                <TextBlock x:Name="RawMousePrimaryText" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                <TextBlock x:Name="RawMouseDetailText" Text="" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
+                                                    <UniformGrid x:Name="PsaAuxGrid" Columns="2">
+                                                        <Button x:Name="PsaTieBtn" Content="Empate (ficar no meio)" Style="{StaticResource PillButtonStyle}" Height="22" FontSize="9" Margin="0,0,3,0" Click="PsaTieBtn_Click"/>
+                                                        <Button x:Name="PsaUndoBtn" Content="↩ Desfazer rodada" Style="{StaticResource PillButtonStyle}" Height="22" FontSize="9" Margin="3,0,0,0" Click="PsaUndoBtn_Click"/>
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Passo 3: Validar na Prática (Mini Arena 25s) -->
+                                    <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8">
+                                        <StackPanel>
+                                            <TextBlock Text="3. Validar na Prática (Overshoot vs. Undershoot)" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.8" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                                            <TextBlock Text="Teste 25s de flicks na mini arena local do Zefir (sem hook global) para saber se você está passando do alvo ou parando antes." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                            <Button x:Name="OpenAimArenaBtn" Content="🎯 Abrir Arena de Diagnóstico (25s)" Style="{StaticResource PillButtonStyle}" Background="{DynamicResource AccentBrush}" Height="27" FontSize="9.8" FontWeight="SemiBold" Click="OpenAimArenaBtn_Click"/>
+                                            <TextBlock x:Name="AimArenaLastResultText" Visibility="Collapsed" Foreground="#34D399" FontFamily="Segoe UI" FontSize="9.3" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ===== SUB-ABA 2: CONVERSOR, ESTICADO & ZOOM ===== -->
+                                <StackPanel x:Name="AimSubConvertPanel" Visibility="Collapsed">
+                                    <Border Background="#7C1C1A28" BorderBrush="#338B5CF6" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Método de Conversão entre Jogos" Foreground="#DDD6FE" FontFamily="Segoe UI" FontSize="10.8" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                                <Button x:Name="AimModeCm360Btn" Content="Mesmo Giro (cm/360°)" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9.2" Margin="0,0,3,0" Click="AimModeCm360Btn_Click"/>
+                                                <Button x:Name="AimModeMdh0Btn" Content="Mesma Visão (MDH 0%)" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9.2" Margin="3,0,0,0" Click="AimModeMdh0Btn_Click"/>
+                                            </UniformGrid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="56"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="FOV (opcional):" Foreground="#C8C4DC" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                <TextBox x:Name="AimFovInput" Grid.Column="1" Text="" Height="23" Padding="5,1" Margin="0,0,6,0" Background="#26FFFFFF" Foreground="#F4F4F8" CaretBrush="#F4F4F8" BorderBrush="#36FFFFFF" BorderThickness="1" FontSize="9.6" VerticalContentAlignment="Center" LostFocus="AimInput_LostFocus" KeyDown="AimInput_KeyDown"/>
+                                                <TextBlock x:Name="AimFovHintText" Grid.Column="2" Text="Padrão: 103°" Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.1" VerticalAlignment="Center"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="AimStretchCycleBtn" Grid.Column="0" Content="Proporção: 4:3" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9.3" Margin="0,0,4,0" Click="AimStretchCycleBtn_Click"/>
+                                                <Button x:Name="AimSyncStretchBtn" Grid.Column="1" Content="Puxar do Stretch" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9" Padding="7,2" Click="AimSyncStretchBtn_Click"/>
+                                            </Grid>
+
+                                            <Border Background="#440E0C18" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="AimStretchMathText" Text="" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.3" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                    <TextBlock x:Name="AimAdsText" Text="" Foreground="#6EE7B7" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Sensibilidade Equivalente nos 7 Jogos" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.8" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <Button x:Name="CopyAllConversionsBtn" Grid.Column="1" Content="Copiar tudo" Style="{StaticResource PillButtonStyle}" FontSize="9" Padding="7,2" Click="CopyAllConversionsBtn_Click"/>
+                                            </Grid>
+                                            <StackPanel x:Name="AimConversionsPanel"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- ===== SUB-ABA 3: LABORATÓRIO REAL DO SENSOR (RAW INPUT) ===== -->
+                                <StackPanel x:Name="AimSubSensorPanel" Visibility="Collapsed">
+                                    <TextBlock Text="100% seguro: usa WM_INPUT apenas dentro desta janela enquanto você testa (zero hook global)." Foreground="#9E9AB6" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                                    <!-- Sensor Card 1: Polling Rate + Jitter + Sparkline -->
+                                    <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Polling Rate (Hz) &amp; Estabilidade USB" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.6" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <Button x:Name="PollingTestBtn" Grid.Column="1" Content="Testar Polling" Style="{StaticResource PillButtonStyle}" FontSize="9.4" Padding="8,3" Click="PollingTestBtn_Click"/>
+                                            </Grid>
+                                            <Border x:Name="RawPollingBox" Visibility="Collapsed" Background="#440E0C18" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="PollingPrimaryText" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="PollingDetailText" Text="" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                                    <Canvas x:Name="PollingSparklineCanvas" Height="30" ClipToBounds="True">
+                                                        <Polyline x:Name="PollingSparkline" Stroke="#34D399" StrokeThickness="1.6"/>
+                                                    </Canvas>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Sensor Card 2: DPI Real na Régua (Gatilho Espaço) -->
+                                    <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Medir DPI Real na Régua (Sem Erro de Clique)" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.6" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <Grid Margin="0,0,0,5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="DpiDistanceCycleBtn" Grid.Column="0" Content="Distância: 10 cm" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9.3" Margin="0,0,5,0" Click="DpiDistanceCycleBtn_Click"/>
+                                                <Button x:Name="DpiCalibrateBtn" Grid.Column="1" Content="Preparar Medição (Espaço)" Style="{StaticResource PillButtonStyle}" Background="{DynamicResource AccentBrush}" Height="24" FontSize="9.4" FontWeight="SemiBold" Click="DpiCalibrateBtn_Click"/>
+                                            </Grid>
+                                            <Border x:Name="RawDpiBox" Visibility="Collapsed" Background="#440E0C18" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="DpiPrimaryText" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="DpiDetailText" Text="" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                    <Button x:Name="ApplyRealDpiBtn" Visibility="Collapsed" Content="Aplicar DPI Real na Calculadora" Style="{StaticResource PillButtonStyle}" Background="#2210B981" FontSize="9.2" Padding="8,3" Margin="0,5,0,0" HorizontalAlignment="Left" Click="ApplyRealDpiBtn_Click"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Sensor Card 3: Ângulo da Pegada & Aceleração Oculta -->
+                                    <Border Background="#661C1A28" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="3" Padding="10,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Diagnóstico Avançado do Sensor (Tecla Espaço)" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.6" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                            <UniformGrid Columns="2" Margin="0,0,0,5">
+                                                <Button x:Name="GripAngleBtn" Content="Ângulo da Pegada" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9.2" Margin="0,0,3,0" Click="GripAngleBtn_Click"/>
+                                                <Button x:Name="HiddenAccelBtn" Content="Aceleração Oculta" Style="{StaticResource PillButtonStyle}" Height="24" FontSize="9.2" Margin="3,0,0,0" Click="HiddenAccelBtn_Click"/>
+                                            </UniformGrid>
+                                            <Border x:Name="RawExtraBox" Visibility="Collapsed" Background="#440E0C18" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="3" Padding="8,6">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ExtraPrimaryText" Text="" Foreground="#F4F4F8" FontFamily="Segoe UI" FontSize="10.3" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="ExtraDetailText" Text="" Foreground="#C4C0D8" FontFamily="Segoe UI" FontSize="9.2" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
 

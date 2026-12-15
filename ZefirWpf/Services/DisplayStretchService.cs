@@ -21,6 +21,8 @@ public static class DisplayStretchService
     private const uint DmPelsWidth = 0x00080000;
     private const uint DmPelsHeight = 0x00100000;
     private const uint DmDisplayFrequency = 0x00400000;
+    private const uint DmDisplayFixedOutput = 0x20000000;
+    private const uint DmdfoStretch = 1;
     private const uint CdsTest = 0x00000002;
     private const uint CdsFullscreen = 0x00000004;
     private const int DispChangeSuccessful = 0;
@@ -86,6 +88,21 @@ public static class DisplayStretchService
 
     public static bool IsStretched { get; private set; }
     public static string? ActiveStretchLabel { get; private set; }
+    public static string? ActiveStretchKey { get; private set; }
+
+    public static double GetNativeAspectRatio()
+    {
+        var (w, h, _) = GetRegistryNativeMode();
+        if (w <= 0 || h <= 0) (w, h, _) = GetCurrentDisplayMode();
+        return (w > 0 && h > 0) ? (double)w / h : 16.0 / 9.0;
+    }
+
+    public static double? TryGetModeAspectRatio(string? modeKey)
+    {
+        if (string.IsNullOrWhiteSpace(modeKey)) return null;
+        if (!TryParseModeKey(modeKey, out int w, out int h, out _)) return null;
+        return h > 0 ? (double)w / h : null;
+    }
 
     private static readonly HashSet<string> PopularStretchedResolutions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -196,23 +213,40 @@ public static class DisplayStretchService
                     return (false, $"Seu monitor/driver não lista {targetW}×{targetH}. Crie a resolução personalizada no Painel NVIDIA/AMD primeiro.");
                 }
 
-                matched.dmFields = DmPelsWidth | DmPelsHeight | DmBitsPerPel | DmDisplayFrequency;
+                uint baseFields = DmPelsWidth | DmPelsHeight | DmBitsPerPel | DmDisplayFrequency;
+                matched.dmFields = baseFields | DmDisplayFixedOutput;
+                matched.dmDisplayFixedOutput = DmdfoStretch;
 
-                // Valida com CDS_TEST antes de aplicar de verdade
+                // Tenta primeiro com DMDFO_STRETCH (escala em tela cheia). Se o driver não aceitar o campo, cai para o modo padrão.
                 int testRes = ChangeDisplaySettingsExW(null, ref matched, IntPtr.Zero, CdsTest, IntPtr.Zero);
                 if (testRes != DispChangeSuccessful)
                 {
-                    return (false, $"Driver recusou o modo {matched.dmPelsWidth}×{matched.dmPelsHeight} @ {matched.dmDisplayFrequency} Hz.");
+                    matched.dmFields = baseFields;
+                    testRes = ChangeDisplaySettingsExW(null, ref matched, IntPtr.Zero, CdsTest, IntPtr.Zero);
+                    if (testRes != DispChangeSuccessful)
+                    {
+                        App.LogError("DisplayStretchService.ApplyStretchMode", new InvalidOperationException($"CDS_TEST falhou com código {testRes} para {matched.dmPelsWidth}x{matched.dmPelsHeight}@{matched.dmDisplayFrequency}"));
+                        return (false, $"Driver recusou o modo {matched.dmPelsWidth}×{matched.dmPelsHeight} @ {matched.dmDisplayFrequency} Hz (cód. {testRes}).");
+                    }
                 }
 
                 // Aplica temporariamente (CDS_FULLSCREEN = não altera registro permanente do Windows)
                 int applyRes = ChangeDisplaySettingsExW(null, ref matched, IntPtr.Zero, CdsFullscreen, IntPtr.Zero);
-                if (applyRes != DispChangeSuccessful)
+                var (curW, curH, _) = GetCurrentDisplayMode();
+                if (applyRes != DispChangeSuccessful || curW != matched.dmPelsWidth || curH != matched.dmPelsHeight)
                 {
-                    return (false, "Não foi possível aplicar a resolução esticada.");
+                    // Fallback: tenta aplicar sem CDS_FULLSCREEN caso o driver exija modo persistente temporário (restaurado ao fechar o jogo)
+                    int fallbackRes = ChangeDisplaySettingsExW(null, ref matched, IntPtr.Zero, 0, IntPtr.Zero);
+                    (curW, curH, _) = GetCurrentDisplayMode();
+                    if (fallbackRes != DispChangeSuccessful || curW != matched.dmPelsWidth || curH != matched.dmPelsHeight)
+                    {
+                        App.LogError("DisplayStretchService.ApplyStretchMode", new InvalidOperationException($"ChangeDisplaySettingsExW falhou (CDS_FULLSCREEN={applyRes}, fallback={fallbackRes}, atual={curW}x{curH})"));
+                        return (false, $"Não foi possível aplicar {matched.dmPelsWidth}×{matched.dmPelsHeight} (cód. {applyRes}/{fallbackRes}).");
+                    }
                 }
 
                 IsStretched = true;
+                ActiveStretchKey = $"{matched.dmPelsWidth}x{matched.dmPelsHeight}@{matched.dmDisplayFrequency}";
                 ActiveStretchLabel = $"{matched.dmPelsWidth}×{matched.dmPelsHeight} @ {matched.dmDisplayFrequency} Hz";
                 return (true, $"Resolução esticada ativa: {ActiveStretchLabel}");
             }
@@ -250,6 +284,7 @@ public static class DisplayStretchService
 
                 IsStretched = false;
                 ActiveStretchLabel = null;
+                ActiveStretchKey = null;
                 _savedNativeMode = null;
 
                 return (true, $"Resolução nativa restaurada: {GetCurrentModeLabel()}");
