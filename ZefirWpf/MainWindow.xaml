@@ -458,17 +458,24 @@
 
                                         <CheckBox x:Name="AutoAudioSwitchCheck"
                                                   Style="{StaticResource ModernCheckBoxStyle}"
-                                                  Content="Trocar sozinho ao abrir/fechar jogo"
+                                                  Content="Trocar ao abrir/fechar jogo"
+                                                  FontSize="10.8"
+                                                  Margin="0,0,0,4"
+                                                  Click="AutoAudioSwitchCheck_Click"/>
+
+                                        <CheckBox x:Name="AutoAudioDiscordCheck"
+                                                  Style="{StaticResource ModernCheckBoxStyle}"
+                                                  Content="Trocar ao entrar em call no Discord"
                                                   FontSize="10.8"
                                                   Margin="0,0,0,7"
-                                                  Click="AutoAudioSwitchCheck_Click"/>
+                                                  Click="AutoAudioDiscordCheck_Click"/>
 
                                         <Grid Margin="0,0,0,4">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96"/>
+                                                <ColumnDefinition Width="110"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="🎮 Ao jogar:" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
+                                            <TextBlock Text="🎧 Fone (Jogo/Call):" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
                                             <ComboBox x:Name="GameAudioDeviceCombo"
                                                       Grid.Column="1"
                                                       Style="{StaticResource DarkComboBoxStyle}"
@@ -480,10 +487,10 @@
 
                                         <Grid Margin="0,0,0,5">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96"/>
+                                                <ColumnDefinition Width="110"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="🏠 Fora do jogo:" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
+                                            <TextBlock Text="🔊 Caixa / Padrão:" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
                                             <ComboBox x:Name="DesktopAudioDeviceCombo"
                                                       Grid.Column="1"
                                                       Style="{StaticResource DarkComboBoxStyle}"
@@ -504,10 +511,10 @@
                                         <StackPanel x:Name="MicSwitchRow" Visibility="Collapsed" Margin="0,6,0,0">
                                             <Grid Margin="0,0,0,4">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="96"/>
+                                                    <ColumnDefinition Width="110"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="🎙️ Mic ao jogar:" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
+                                                <TextBlock Text="🎙️ Mic (Jogo/Call):" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
                                                 <ComboBox x:Name="GameMicDeviceCombo"
                                                           Grid.Column="1"
                                                           Style="{StaticResource DarkComboBoxStyle}"
@@ -518,10 +525,10 @@
                                             </Grid>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="96"/>
+                                                    <ColumnDefinition Width="110"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="🎙️ Mic Desktop:" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
+                                                <TextBlock Text="🎙️ Mic Padrão:" Foreground="#B8B4CC" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
                                                 <ComboBox x:Name="DesktopMicDeviceCombo"
                                                           Grid.Column="1"
                                                           Style="{StaticResource DarkComboBoxStyle}"
@@ -536,6 +543,15 @@
                                                    Visibility="Collapsed"
                                                    Text="Conecte sua caixa de som ou outro dispositivo e clique em 🔄 para configurar os dois."
                                                    Foreground="#FBBF24"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,5,0,0"/>
+
+                                        <TextBlock x:Name="DiscordAudioStatusText"
+                                                   Visibility="Collapsed"
+                                                   Text="💡 No Discord (Voz e Vídeo), deixe Saída/Entrada em 'Padrão'."
+                                                   Foreground="#8E8AA6"
                                                    FontFamily="Segoe UI"
                                                    FontSize="9"
                                                    TextWrapping="Wrap"

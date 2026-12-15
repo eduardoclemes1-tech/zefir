@@ -26,6 +26,16 @@ public sealed class AudioEndpointItem
 public static class AudioSwitchService
 {
     private const uint DeviceStateActive = 0x00000001;
+    private const uint ClsCtxAll = 23;
+    private const int AudioSessionStateActive = 1;
+
+    private static readonly Guid IidAudioSessionManager2 = new("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
+    private static readonly HashSet<string> DiscordProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Discord",
+        "DiscordPTB",
+        "DiscordCanary"
+    };
 
     private enum EDataFlow
     {
@@ -96,6 +106,46 @@ public static class AudioSwitchService
         [PreserveSig] int GetCount(out uint cProps);
         [PreserveSig] int GetAt(uint iProp, out PropertyKey pkey);
         [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant pv);
+    }
+
+    [ComImport]
+    [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionManager2
+    {
+        [PreserveSig] int GetAudioSessionControl(IntPtr audioSessionGuid, uint streamFlags, out IntPtr sessionControl);
+        [PreserveSig] int GetSimpleAudioVolume(IntPtr audioSessionGuid, uint streamFlags, out IntPtr audioVolume);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessionEnum);
+    }
+
+    [ComImport]
+    [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionEnumerator
+    {
+        [PreserveSig] int GetCount(out int sessionCount);
+        [PreserveSig] int GetSession(int sessionIndex, out IAudioSessionControl2 session);
+    }
+
+    [ComImport]
+    [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl2
+    {
+        [PreserveSig] int GetState(out int state);
+        [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string displayName);
+        [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string path);
+        [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetGroupingParam(out Guid groupingParam);
+        [PreserveSig] int SetGroupingParam(ref Guid overrideValue, ref Guid eventContext);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string retVal);
+        [PreserveSig] int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string retVal);
+        [PreserveSig] int GetProcessId(out uint retVal);
+        [PreserveSig] int IsSystemSoundsSession();
+        [PreserveSig] int SetDuckingPreference(bool optOut);
     }
 
     [ComImport]
@@ -194,6 +244,99 @@ public static class AudioSwitchService
             if (policyObj != null && Marshal.IsComObject(policyObj))
                 Marshal.ReleaseComObject(policyObj);
         }
+    }
+
+    public static List<string> GetActiveCaptureProcessNames()
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        CollectActiveCaptureProcesses(stopOnDiscordMatch: false, result);
+        return result.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public static bool IsDiscordInVoiceCall(HashSet<string>? runningProcesses = null)
+    {
+        if (runningProcesses != null && !DiscordProcessNames.Any(runningProcesses.Contains))
+            return false;
+
+        return CollectActiveCaptureProcesses(stopOnDiscordMatch: true, output: null);
+    }
+
+    private static bool CollectActiveCaptureProcesses(bool stopOnDiscordMatch, HashSet<string>? output)
+    {
+        IMMDeviceEnumerator? enumerator = null;
+        IMMDeviceCollection? collection = null;
+        Dictionary<uint, string>? pidMap = null;
+
+        try
+        {
+            enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            if (enumerator.EnumAudioEndpoints(EDataFlow.Capture, DeviceStateActive, out collection) != 0 || collection == null)
+                return false;
+
+            if (collection.GetCount(out uint count) != 0 || count == 0)
+                return false;
+
+            for (uint i = 0; i < count; i++)
+            {
+                if (collection.Item(i, out var dev) != 0 || dev == null) continue;
+                object? mgrObj = null;
+                IAudioSessionEnumerator? sesEnum = null;
+                try
+                {
+                    Guid iid = IidAudioSessionManager2;
+                    if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out mgrObj) != 0 || mgrObj is not IAudioSessionManager2 mgr)
+                        continue;
+
+                    if (mgr.GetSessionEnumerator(out sesEnum) != 0 || sesEnum == null)
+                        continue;
+
+                    if (sesEnum.GetCount(out int sessionCount) != 0 || sessionCount <= 0)
+                        continue;
+
+                    for (int s = 0; s < sessionCount; s++)
+                    {
+                        if (sesEnum.GetSession(s, out var ctl) != 0 || ctl == null) continue;
+                        try
+                        {
+                            if (ctl.GetState(out int state) != 0 || state != AudioSessionStateActive)
+                                continue;
+
+                            if (ctl.GetProcessId(out uint pid) != 0 || pid == 0)
+                                continue;
+
+                            pidMap ??= SystemHealthService.GetRunningProcessMapFast();
+                            if (!pidMap.TryGetValue(pid, out string? procName) || string.IsNullOrWhiteSpace(procName))
+                                continue;
+
+                            output?.Add(procName);
+                            if (stopOnDiscordMatch && DiscordProcessNames.Contains(procName))
+                                return true;
+                        }
+                        finally
+                        {
+                            if (Marshal.IsComObject(ctl)) Marshal.ReleaseComObject(ctl);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (sesEnum != null && Marshal.IsComObject(sesEnum)) Marshal.ReleaseComObject(sesEnum);
+                    if (mgrObj != null && Marshal.IsComObject(mgrObj)) Marshal.ReleaseComObject(mgrObj);
+                    if (Marshal.IsComObject(dev)) Marshal.ReleaseComObject(dev);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AudioSwitchService.CollectActiveCaptureProcesses", ex);
+        }
+        finally
+        {
+            if (collection != null && Marshal.IsComObject(collection)) Marshal.ReleaseComObject(collection);
+            if (enumerator != null && Marshal.IsComObject(enumerator)) Marshal.ReleaseComObject(enumerator);
+        }
+
+        return false;
     }
 
     private static List<AudioEndpointItem> EnumerateEndpoints(EDataFlow flow, bool isCapture)

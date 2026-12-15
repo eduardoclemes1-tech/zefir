@@ -223,6 +223,45 @@ public static class SystemHealthService
     }
 
     /// <summary>
+    /// Mapeia PID -> nome do processo ativo via CreateToolhelp32Snapshot (zero OpenProcess),
+    /// usado para identificar sessões de áudio sem tocar em processos protegidos.
+    /// </summary>
+    public static Dictionary<uint, string> GetRunningProcessMapFast()
+    {
+        var map = new Dictionary<uint, string>();
+        IntPtr snap = CreateToolhelp32Snapshot(Th32CsSnapProcess, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
+        {
+            return map;
+        }
+
+        try
+        {
+            var entry = new ProcessEntry32W { dwSize = (uint)Marshal.SizeOf<ProcessEntry32W>() };
+            if (Process32FirstW(snap, ref entry))
+            {
+                do
+                {
+                    if (entry.th32ProcessID != 0 && !string.IsNullOrWhiteSpace(entry.szExeFile))
+                    {
+                        string procName = entry.szExeFile.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                            ? entry.szExeFile[..^4]
+                            : entry.szExeFile;
+                        map[entry.th32ProcessID] = procName;
+                    }
+                } while (Process32NextW(snap, ref entry));
+            }
+        }
+        catch { }
+        finally
+        {
+            CloseHandle(snap);
+        }
+
+        return map;
+    }
+
+    /// <summary>
     /// Detecta se há um jogo Direct3D em tela cheia rodando (mesmo fora da lista fixa de jogos).
     /// Ignora navegadores, reprodutores de vídeo e ferramentas de escritório.
     /// </summary>

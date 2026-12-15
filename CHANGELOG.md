@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.6.0] — 2026-12-15
+- **Áudio Automático em Calls do Discord (`AudioSwitchService`):** detecta automaticamente quando você entra ou sai de uma chamada de voz no **Discord** (`Discord`, `DiscordPTB`, `DiscordCanary`) via sessões de captura ativas do Windows Core Audio (`IAudioSessionManager2`), mudando para o **Fone** na hora e mantendo o fone ativo mesmo se você fechar o jogo enquanto ainda estiver em call (com carência de ~5s ao trocar de canal de voz para não piscar para a caixa de som). 0% toque em memória/arquivos do Discord ou jogos (0% risco anti-ban).
+- **Dica de integração:** no Discord (*Voz e Vídeo*), deixe Saída e Entrada em **"Padrão"** para acompanhar as trocas automáticas do Zefir sem esforço.
+
 ## [2.5.0] — 2026-12-14
 - **Troca Automática de Áudio (`AudioSwitchService`):** alterna automaticamente a saída de áudio padrão do Windows (Headset ao abrir o jogo ↔ Caixa de Som ao fechar) e opcionalmente o microfone padrão via COM nativo Core Audio (`IMMDeviceEnumerator` + `IPolicyConfig`), sem dependências NuGet e com 0% risco anti-ban.
 - **Controle fácil no topo + Bandeja:** card `🎧 Troca Automática de Áudio` na aba `⚡ Turbo` (com botão **Alternar agora** e proteção contra dispositivos desconectados) e atalho **Alternar áudio (Headset ↔ Caixa)** no menu da bandeja.

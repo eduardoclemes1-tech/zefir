@@ -67,9 +67,12 @@ public partial class MainWindow : Window
     private string _selectedProfileStretchKey = "";
     private string? _autoStretchedForGame;
     private string? _manualNativeOverrideGame;
+    private const string DiscordCallTriggerKey = "__discord_call__";
     private bool _suppressAudioComboEvents;
-    private string? _autoAudioSwitchedForGame;
-    private string? _manualAudioOverrideGame;
+    private string? _autoAudioSwitchedReason;
+    private string? _manualAudioOverrideReason;
+    private int _audioRestoreGraceTicks;
+    private bool _lastDiscordCallDetected;
 
     private int _aimGameIndex;
     private int _aimStretchIndex = 2; // 4:3 por padrão
@@ -334,6 +337,8 @@ public partial class MainWindow : Window
         PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
         AutoAudioSwitchCheck.IsChecked = s.AutoAudioSwitchEnabled;
+        AutoAudioDiscordCheck.IsChecked = s.AutoAudioSwitchOnDiscordCall;
+        UpdateDiscordAudioStatusUi();
         RefreshAudioDevicesUi();
     }
 
@@ -511,72 +516,74 @@ public partial class MainWindow : Window
                 }
             }
 
-            // 1b. Troca Automática de Áudio (Headset ao jogar <-> Caixa de Som fora do jogo)
-            if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+            // 1b. Troca Automática de Áudio (Headset em Jogo ou Call do Discord <-> Caixa de Som fora)
+            bool wantAudioGame = _settings.Settings.AutoAudioSwitchEnabled;
+            bool wantAudioDiscord = _settings.Settings.AutoAudioSwitchOnDiscordCall;
+            bool inDiscordCall = wantAudioDiscord && await Task.Run(() => AudioSwitchService.IsDiscordInVoiceCall(runningProcs));
+            if (inDiscordCall != _lastDiscordCallDetected)
             {
-                string? audioGame = FindRunningGameForAudio(runningProcs, runningGame);
-                if (!string.IsNullOrEmpty(audioGame))
+                _lastDiscordCallDetected = inDiscordCall;
+                UpdateDiscordAudioStatusUi();
+            }
+
+            if ((wantAudioGame || wantAudioDiscord) && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+            {
+                string? audioGame = wantAudioGame ? FindRunningGameForAudio(runningProcs, runningGame) : null;
+                string? activeTrigger = !string.IsNullOrEmpty(audioGame)
+                    ? audioGame
+                    : (inDiscordCall ? DiscordCallTriggerKey : null);
+
+                if (activeTrigger != null)
                 {
-                    if (_autoAudioSwitchedForGame == null &&
-                        !string.Equals(_manualAudioOverrideGame, audioGame, StringComparison.OrdinalIgnoreCase))
+                    _audioRestoreGraceTicks = 0;
+                    if (_autoAudioSwitchedReason != null)
                     {
-                        var (aOk, _, appliedName) = await Task.Run(() => AudioSwitchService.SetDefaultDevice(
-                            _settings.Settings.GameAudioDeviceId,
-                            _settings.Settings.GameAudioDeviceName,
-                            isCapture: false));
-
-                        if (!string.IsNullOrWhiteSpace(_settings.Settings.GameMicDeviceId))
-                        {
-                            await Task.Run(() => AudioSwitchService.SetDefaultDevice(
-                                _settings.Settings.GameMicDeviceId,
-                                _settings.Settings.GameMicDeviceName,
-                                isCapture: true));
-                        }
-
+                        _autoAudioSwitchedReason = activeTrigger;
+                    }
+                    else if (!string.Equals(_manualAudioOverrideReason, activeTrigger, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var (aOk, _, appliedName) = await Task.Run(() => ApplyAudioProfile(_settings.Settings, toHeadset: true));
                         if (aOk)
                         {
-                            _autoAudioSwitchedForGame = audioGame;
+                            _autoAudioSwitchedReason = activeTrigger;
                             RefreshAudioDevicesUi();
-                            ActivityLogService.Record("Áudio Auto", $"{GetFriendlyGameName(audioGame)}: {appliedName}");
-                            _osd.ShowMessage("\uE7F6", $"Áudio: {appliedName}", suppressInFullscreen: true);
+                            bool isDiscordTrigger = activeTrigger == DiscordCallTriggerKey;
+                            string logTag = isDiscordTrigger ? "Discord Call" : GetFriendlyGameName(activeTrigger);
+                            string osdMsg = isDiscordTrigger ? $"Call no Discord — fone: {appliedName}" : $"Áudio: {appliedName}";
+                            ActivityLogService.Record("Áudio Auto", $"{logTag}: {appliedName}");
+                            _osd.ShowMessage("\uE7F6", osdMsg, suppressInFullscreen: true);
+                        }
+                    }
+                }
+                else if (_autoAudioSwitchedReason != null)
+                {
+                    bool readyToRestore = _autoAudioSwitchedReason != DiscordCallTriggerKey || ++_audioRestoreGraceTicks >= 2;
+                    if (readyToRestore)
+                    {
+                        string prevReason = _autoAudioSwitchedReason;
+                        _autoAudioSwitchedReason = null;
+                        _manualAudioOverrideReason = null;
+                        _audioRestoreGraceTicks = 0;
+
+                        if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+                        {
+                            var (dOk, _, deskName) = await Task.Run(() => ApplyAudioProfile(_settings.Settings, toHeadset: false));
+                            if (dOk)
+                            {
+                                RefreshAudioDevicesUi();
+                                bool wasDiscord = prevReason == DiscordCallTriggerKey;
+                                ActivityLogService.Record("Áudio Auto", $"Restaurado: {deskName}");
+                                _osd.ShowMessage("\uE767",
+                                    wasDiscord ? $"Call encerrada — áudio: {deskName}" : $"Jogo fechado — áudio: {deskName}",
+                                    suppressInFullscreen: true);
+                            }
                         }
                     }
                 }
                 else
                 {
-                    if (_autoAudioSwitchedForGame != null &&
-                        !GameModeService.IsProcessOrAliasRunning(_autoAudioSwitchedForGame, runningProcs))
-                    {
-                        _autoAudioSwitchedForGame = null;
-                        _manualAudioOverrideGame = null;
-                        if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
-                        {
-                            var (dOk, _, deskName) = await Task.Run(() => AudioSwitchService.SetDefaultDevice(
-                                _settings.Settings.DesktopAudioDeviceId,
-                                _settings.Settings.DesktopAudioDeviceName,
-                                isCapture: false));
-
-                            if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopMicDeviceId))
-                            {
-                                await Task.Run(() => AudioSwitchService.SetDefaultDevice(
-                                    _settings.Settings.DesktopMicDeviceId,
-                                    _settings.Settings.DesktopMicDeviceName,
-                                    isCapture: true));
-                            }
-
-                            if (dOk)
-                            {
-                                RefreshAudioDevicesUi();
-                                ActivityLogService.Record("Áudio Auto", $"Restaurado: {deskName}");
-                                _osd.ShowMessage("\uE767", $"Jogo fechado — áudio: {deskName}", suppressInFullscreen: true);
-                            }
-                        }
-                    }
-                    else if (_manualAudioOverrideGame != null &&
-                             !GameModeService.IsProcessOrAliasRunning(_manualAudioOverrideGame, runningProcs))
-                    {
-                        _manualAudioOverrideGame = null;
-                    }
+                    _audioRestoreGraceTicks = 0;
+                    _manualAudioOverrideReason = null;
                 }
             }
 
@@ -2071,6 +2078,43 @@ public partial class MainWindow : Window
 
     // ==================== TROCA AUTOMÁTICA DE ÁUDIO ====================
 
+    private static (bool Ok, string Message, string? AppliedName) ApplyAudioProfile(UserSettings s, bool toHeadset)
+    {
+        string outId = toHeadset ? s.GameAudioDeviceId : s.DesktopAudioDeviceId;
+        string outName = toHeadset ? s.GameAudioDeviceName : s.DesktopAudioDeviceName;
+        var res = AudioSwitchService.SetDefaultDevice(outId, outName, isCapture: false);
+        if (!res.Ok) return res;
+
+        string micId = toHeadset ? s.GameMicDeviceId : s.DesktopMicDeviceId;
+        string micName = toHeadset ? s.GameMicDeviceName : s.DesktopMicDeviceName;
+        if (!string.IsNullOrWhiteSpace(micId))
+        {
+            AudioSwitchService.SetDefaultDevice(micId, micName, isCapture: true);
+        }
+        return res;
+    }
+
+    private void UpdateDiscordAudioStatusUi()
+    {
+        if (!_settings.Settings.AutoAudioSwitchOnDiscordCall)
+        {
+            DiscordAudioStatusText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        DiscordAudioStatusText.Visibility = Visibility.Visible;
+        if (_lastDiscordCallDetected)
+        {
+            DiscordAudioStatusText.Text = "🎙️ Call no Discord detectada — fone ativo";
+            DiscordAudioStatusText.Foreground = EmeraldBrush;
+        }
+        else
+        {
+            DiscordAudioStatusText.Text = "💡 No Discord (Voz e Vídeo), deixe Saída/Entrada em 'Padrão'.";
+            DiscordAudioStatusText.Foreground = MutedTextBrush;
+        }
+    }
+
     private string? FindRunningGameForAudio(HashSet<string> runningProcs, string? detectedGame)
     {
         if (!string.IsNullOrWhiteSpace(detectedGame)) return detectedGame;
@@ -2191,27 +2235,20 @@ public partial class MainWindow : Window
     private void AutoAudioSwitchCheck_Click(object sender, RoutedEventArgs e)
     {
         _settings.Settings.AutoAudioSwitchEnabled = AutoAudioSwitchCheck.IsChecked == true;
-        _manualAudioOverrideGame = null;
+        _manualAudioOverrideReason = null;
+        _audioRestoreGraceTicks = 0;
         _settings.SaveSettings();
 
         if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
         {
             var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
-            string? runningGame = _gameMode.FindRunningWatchedGame();
-            string? audioGame = FindRunningGameForAudio(runningProcs, runningGame);
+            string? audioGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame());
             if (!string.IsNullOrEmpty(audioGame))
             {
-                var (ok, msg, appliedName) = AudioSwitchService.SetDefaultDevice(
-                    _settings.Settings.GameAudioDeviceId,
-                    _settings.Settings.GameAudioDeviceName,
-                    isCapture: false);
-                if (!string.IsNullOrWhiteSpace(_settings.Settings.GameMicDeviceId))
-                {
-                    AudioSwitchService.SetDefaultDevice(_settings.Settings.GameMicDeviceId, _settings.Settings.GameMicDeviceName, isCapture: true);
-                }
+                var (ok, msg, appliedName) = ApplyAudioProfile(_settings.Settings, toHeadset: true);
                 if (ok)
                 {
-                    _autoAudioSwitchedForGame = audioGame;
+                    _autoAudioSwitchedReason = audioGame;
                     RefreshAudioDevicesUi();
                     ActivityLogService.Record("Áudio Auto", $"Ativado ({appliedName})");
                     _osd.ShowMessage("\uE7F6", $"Áudio de jogo ativo: {appliedName}");
@@ -2221,9 +2258,47 @@ public partial class MainWindow : Window
                 return;
             }
         }
-        else if (!_settings.Settings.AutoAudioSwitchEnabled)
+        else if (!_settings.Settings.AutoAudioSwitchEnabled &&
+                 _autoAudioSwitchedReason != null &&
+                 _autoAudioSwitchedReason != DiscordCallTriggerKey)
         {
-            _autoAudioSwitchedForGame = null;
+            _autoAudioSwitchedReason = null;
+        }
+    }
+
+    private void AutoAudioDiscordCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Settings.AutoAudioSwitchOnDiscordCall = AutoAudioDiscordCheck.IsChecked == true;
+        _manualAudioOverrideReason = null;
+        _audioRestoreGraceTicks = 0;
+
+        if (!_settings.Settings.AutoAudioSwitchOnDiscordCall)
+        {
+            _lastDiscordCallDetected = false;
+            if (_autoAudioSwitchedReason == DiscordCallTriggerKey)
+                _autoAudioSwitchedReason = null;
+            _settings.SaveSettings();
+            UpdateDiscordAudioStatusUi();
+            return;
+        }
+
+        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        _lastDiscordCallDetected = AudioSwitchService.IsDiscordInVoiceCall(runningProcs);
+        _settings.SaveSettings();
+        UpdateDiscordAudioStatusUi();
+
+        if (_lastDiscordCallDetected && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+        {
+            var (ok, msg, appliedName) = ApplyAudioProfile(_settings.Settings, toHeadset: true);
+            if (ok)
+            {
+                _autoAudioSwitchedReason = DiscordCallTriggerKey;
+                RefreshAudioDevicesUi();
+                ActivityLogService.Record("Áudio Auto", $"Discord Call: {appliedName}");
+                _osd.ShowMessage("\uE7F6", $"Call no Discord — fone: {appliedName}");
+                return;
+            }
+            _osd.ShowMessage("\uE7BA", msg);
         }
     }
 
@@ -2253,7 +2328,7 @@ public partial class MainWindow : Window
             s.DesktopMicDeviceName = string.IsNullOrEmpty(dMic.DeviceId) ? "" : dMic.Name;
         }
 
-        _manualAudioOverrideGame = null;
+        _manualAudioOverrideReason = null;
         _settings.SaveSettings();
     }
 
@@ -2314,15 +2389,23 @@ public partial class MainWindow : Window
         }
 
         var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
-        string? activeGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame());
-        if (!string.IsNullOrEmpty(activeGame))
+        string? activeGame = s.AutoAudioSwitchEnabled
+            ? FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame())
+            : null;
+        string? activeTrigger = !string.IsNullOrEmpty(activeGame)
+            ? activeGame
+            : (s.AutoAudioSwitchOnDiscordCall && AudioSwitchService.IsDiscordInVoiceCall(runningProcs) ? DiscordCallTriggerKey : null);
+
+        _audioRestoreGraceTicks = 0;
+        if (!string.IsNullOrEmpty(activeTrigger))
         {
-            _manualAudioOverrideGame = activeGame;
-            _autoAudioSwitchedForGame = goingToGame ? activeGame : null;
+            _manualAudioOverrideReason = activeTrigger;
+            _autoAudioSwitchedReason = goingToGame ? activeTrigger : null;
         }
         else
         {
-            _autoAudioSwitchedForGame = null;
+            _manualAudioOverrideReason = null;
+            _autoAudioSwitchedReason = null;
         }
 
         RefreshAudioDevicesUi();
@@ -4943,11 +5026,9 @@ public partial class MainWindow : Window
             _forensics.StopSession(saveReport: false);
             if (_gameMode.IsActive || _gameMode.ActiveScenario != "normal") _gameMode.Deactivate();
             if (DisplayStretchService.IsStretched) DisplayStretchService.RestoreNativeResolution();
-            if (_autoAudioSwitchedForGame != null && !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+            if (_autoAudioSwitchedReason != null && !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
             {
-                AudioSwitchService.SetDefaultDevice(_settings.Settings.DesktopAudioDeviceId, _settings.Settings.DesktopAudioDeviceName, isCapture: false);
-                if (!string.IsNullOrWhiteSpace(_settings.Settings.DesktopMicDeviceId))
-                    AudioSwitchService.SetDefaultDevice(_settings.Settings.DesktopMicDeviceId, _settings.Settings.DesktopMicDeviceName, isCapture: true);
+                ApplyAudioProfile(_settings.Settings, toHeadset: false);
             }
             AdvancedTweaksService.DisableHighPrecisionTimer();
             CpuTopologyService.RestoreAllAffinities();

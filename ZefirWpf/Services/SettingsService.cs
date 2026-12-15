@@ -8,7 +8,7 @@ namespace Zefir.Services;
 
 public class UserSettings
 {
-    public int SettingsSchemaVersion { get; set; } = 3;
+    public int SettingsSchemaVersion { get; set; } = 4;
 
     public double Alpha { get; set; } = 0.94;
     public bool TransparentGlass { get; set; } = true;
@@ -40,6 +40,7 @@ public class UserSettings
 
     // Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional)
     public bool AutoAudioSwitchEnabled { get; set; } = false;
+    public bool AutoAudioSwitchOnDiscordCall { get; set; } = false;
     public string GameAudioDeviceId { get; set; } = "";
     public string GameAudioDeviceName { get; set; } = "";
     public string DesktopAudioDeviceId { get; set; } = "";
@@ -187,6 +188,14 @@ public class SettingsService
                         loaded.DisabledCategories.Add("win_update_cache");
                         loaded.DetectFullscreenGamesAutomatically = true;
                         loaded.SettingsSchemaVersion = 3;
+                        migrated = true;
+                    }
+
+                    if (loaded.SettingsSchemaVersion < 4)
+                    {
+                        if (loaded.AutoAudioSwitchEnabled)
+                            loaded.AutoAudioSwitchOnDiscordCall = true;
+                        loaded.SettingsSchemaVersion = 4;
                         migrated = true;
                     }
 
