@@ -1,10 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Zefir.Models;
 
 namespace Zefir.Services;
+
+public sealed class StretchReadinessReport
+{
+    public bool DriverSupportsMode { get; init; }
+    public bool IsBoundToGame { get; init; }
+    public string Summary { get; init; } = "";
+    public string Details { get; init; } = "";
+    public bool AllOk { get; init; }
+}
 
 /// <summary>
 /// Auto-Stretch Real por Jogo (100% nativo via ChangeDisplaySettingsExW / EnumDisplaySettingsW):
@@ -366,5 +376,132 @@ public static class DisplayStretchService
     {
         while (b != 0) { int t = b; b = a % b; a = t; }
         return Math.Max(1, a);
+    }
+
+    /// <summary>
+    /// Verificação somente-leitura para garantir que driver + vínculo do jogo + config de vídeo (ex.: Valorant)
+    /// estão prontos para o Auto-Stretch funcionar sem barras pretas nem piscar no Alt+Tab.
+    /// </summary>
+    public static StretchReadinessReport CheckStretchReadiness(string targetGame, string? boundModeKey, string? selectedModeKey)
+    {
+        string? effectiveKey = !string.IsNullOrWhiteSpace(boundModeKey) ? boundModeKey : selectedModeKey;
+        bool isBound = !string.IsNullOrWhiteSpace(boundModeKey);
+        bool driverOk = false;
+        string modeLabel = effectiveKey ?? "nenhuma";
+
+        if (!string.IsNullOrWhiteSpace(effectiveKey) && TryParseModeKey(effectiveKey, out int w, out int h, out int hz))
+        {
+            driverOk = TryFindExactDriverMode(w, h, hz, out var matched);
+            if (driverOk)
+            {
+                modeLabel = $"{matched.dmPelsWidth}×{matched.dmPelsHeight} @ {matched.dmDisplayFrequency} Hz";
+            }
+        }
+
+        var notes = new List<string>();
+        bool gameConfigWarning = false;
+
+        if (!driverOk)
+        {
+            notes.Add($"⚠️ O driver de vídeo não listou o modo {modeLabel}.");
+        }
+        else if (!isBound)
+        {
+            notes.Add($"ℹ️ Modo {modeLabel} suportado pelo driver. Clique em 'Ativar' para vincular ao jogo.");
+        }
+        else
+        {
+            notes.Add($"✓ Driver aceita {modeLabel} e Auto-Stretch está vinculado.");
+        }
+
+        if (targetGame.Equals("VALORANT-Win64-Shipping", StringComparison.OrdinalIgnoreCase) ||
+            targetGame.Equals("VALORANT", StringComparison.OrdinalIgnoreCase) ||
+            targetGame == "__all__")
+        {
+            var (foundIni, fullscreenMode, letterbox) = ReadLatestValorantDisplayConfig();
+            if (foundIni)
+            {
+                if (fullscreenMode == 0)
+                {
+                    gameConfigWarning = true;
+                    notes.Add("⚠️ Valorant está em Tela Cheia — mude para Janela em Tela Cheia (Sem Borda) para Alt+Tab instantâneo sem piscar.");
+                }
+                if (letterbox)
+                {
+                    gameConfigWarning = true;
+                    notes.Add("⚠️ No Valorant, 'Método de Proporção' está em Letterbox (barras pretas) — mude para Preencher em Vídeo > Geral.");
+                }
+                if (fullscreenMode != 0 && !letterbox)
+                {
+                    notes.Add("✓ Config do Valorant pronta (Sem Borda + Preencher)!");
+                }
+            }
+        }
+        else if (targetGame.Equals("cs2", StringComparison.OrdinalIgnoreCase))
+        {
+            notes.Add("ℹ️ No CS2: deixe Vídeo em 'Janela em Tela Cheia' (Sem Borda) + proporção 4:3 para Alt+Tab instantâneo.");
+        }
+
+        bool allOk = driverOk && isBound && !gameConfigWarning;
+        string summary = allOk
+            ? $"Tudo pronto ({modeLabel})"
+            : !driverOk
+                ? "Resolução não listada pelo driver"
+                : gameConfigWarning
+                    ? "Ajuste rápido no vídeo do jogo recomendado"
+                    : "Falta clicar em Ativar";
+
+        return new StretchReadinessReport
+        {
+            DriverSupportsMode = driverOk,
+            IsBoundToGame = isBound,
+            Summary = summary,
+            Details = string.Join("\n", notes),
+            AllOk = allOk
+        };
+    }
+
+    private static (bool Found, int FullscreenMode, bool Letterbox) ReadLatestValorantDisplayConfig()
+    {
+        try
+        {
+            string baseDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "VALORANT", "Saved", "Config");
+            if (!Directory.Exists(baseDir)) return (false, -1, false);
+
+            FileInfo? latest = null;
+            foreach (string file in Directory.EnumerateFiles(baseDir, "GameUserSettings.ini", SearchOption.AllDirectories))
+            {
+                if (!file.Contains("WindowsClient", StringComparison.OrdinalIgnoreCase)) continue;
+                var fi = new FileInfo(file);
+                if (latest == null || fi.LastWriteTimeUtc > latest.LastWriteTimeUtc)
+                {
+                    latest = fi;
+                }
+            }
+
+            if (latest == null || !latest.Exists) return (false, -1, false);
+
+            int fsMode = -1;
+            bool letterbox = false;
+            foreach (string line in File.ReadLines(latest.FullName))
+            {
+                string t = line.Trim();
+                if (t.StartsWith("FullscreenMode=", StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(t.Substring("FullscreenMode=".Length), out fsMode);
+                }
+                else if (t.StartsWith("bShouldLetterbox=", StringComparison.OrdinalIgnoreCase))
+                {
+                    letterbox = t.Substring("bShouldLetterbox=".Length).Equals("True", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            return (true, fsMode, letterbox);
+        }
+        catch
+        {
+            return (false, -1, false);
+        }
     }
 }

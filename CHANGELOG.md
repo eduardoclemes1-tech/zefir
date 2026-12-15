@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.3.1] — 2026-12-14
+- **Auto-Stretch em destaque no topo da aba `⚡ Turbo`:** card movido para logo abaixo dos 4 Cenários (visível imediatamente ao abrir, sem rolar) com **dropdowns escuros** de Jogo e Resolução (`ComboBox`).
+- **Verificador de Prontidão (Valorant / CS2):** novo botão **Verificar** somente-leitura que checa se o driver suporta o modo e alerta caso o `GameUserSettings.ini` do Valorant esteja com `bShouldLetterbox=True` (barras pretas) ou `FullscreenMode=0` (Tela Cheia).
+- **Auto-Update sem atraso de CDN:** adicionado cache-buster `?t=` + `Cache-Control: no-cache` no fallback web de `UpdateService`.
+
 ## [2.3.0] — 2026-12-14
 - **Auto-Stretch Real corrigido e direto no painel:** agora possui seletor de jogo + botão **Ativar** direto na aba `⚡ Turbo` (sem precisar entrar em Ajustes), roda de forma independente mesmo se o Modo Game automático estiver desligado, suporta aliases (`VALORANT` / `VALORANT-Win64-Shipping`, `Fortnite`, `R6`, `CoD`) e valida `ChangeDisplaySettingsExW` com fallback seguro + `DMDFO_STRETCH`.
 - **Nova aba `🎯 Mira` guiada em 3 sub-abas (`Achar Sens`, `Converter`, `Sensor`):** fluxo passo a passo muito mais intuitivo, com persistência automática em `settings.json` e por perfil de jogo.

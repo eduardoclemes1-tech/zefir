@@ -93,7 +93,9 @@ public static class UpdateService
     private static async Task<UpdateInfo?> CheckViaWebRedirectAsync()
     {
         using var client = CreateClient(allowAutoRedirect: false, timeout: TimeSpan.FromSeconds(10));
-        using var req = new HttpRequestMessage(HttpMethod.Head, WebLatestUrl);
+        string cacheBustUrl = $"{WebLatestUrl}?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+        using var req = new HttpRequestMessage(HttpMethod.Head, cacheBustUrl);
+        req.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
         using var resp = await client.SendAsync(req);
 
         string finalUrl = "";

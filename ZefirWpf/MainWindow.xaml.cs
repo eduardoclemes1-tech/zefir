@@ -55,9 +55,12 @@ public partial class MainWindow : Window
     private List<TweakItem> _tweaks = new();
     private List<AdvancedTweakItem> _advancedTweaks = new();
     private List<SetupDriftItem> _currentDrifts = new();
+    private sealed record StretchGameOption(string Key, string Label);
+
     private List<DisplayModeOption> _displayModes = new();
-    private int _quickStretchIndex;
-    private int _quickStretchGameIndex;
+    private string _selectedQuickStretchGameKey = "VALORANT-Win64-Shipping";
+    private string _selectedQuickStretchResKey = "";
+    private bool _suppressStretchComboEvents;
     private int _stretchTestSecondsLeft;
     private bool _isStretchTesting;
     private string _selectedProfileStretchKey = "";
@@ -155,11 +158,13 @@ public partial class MainWindow : Window
         _stretchTestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _stretchTestTimer.Tick += OnStretchTestTimerTick;
         _displayModes = DisplayStretchService.GetSupportedModes();
-        int preferredModeIdx = _displayModes.FindIndex(m => m.Width == 1440 && m.Height == 1080);
-        if (preferredModeIdx < 0) preferredModeIdx = _displayModes.FindIndex(m => m.Width == 1280 && m.Height == 960);
-        if (preferredModeIdx >= 0) _quickStretchIndex = preferredModeIdx;
+        var preferredMode = _displayModes.FirstOrDefault(m => m.Width == 1440 && m.Height == 1080)
+            ?? _displayModes.FirstOrDefault(m => m.Width == 1280 && m.Height == 960)
+            ?? _displayModes.FirstOrDefault();
+        if (preferredMode != null) _selectedQuickStretchResKey = preferredMode.Key;
 
         LoadAimSettingsToUi();
+        PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
         UpdateAimSubTabUi();
         _rawMouse.SampleUpdated += OnRawMouseSampleUpdated;
@@ -319,6 +324,7 @@ public partial class MainWindow : Window
         UpdateThresholdButtons();
         RenderProcessTagLists();
         LoadAimSettingsToUi();
+        PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
     }
 
@@ -1611,14 +1617,61 @@ public partial class MainWindow : Window
         ToggleStretchGuideBtn.Content = show ? "Ocultar Guia" : "Guia NVIDIA/AMD";
     }
 
-    private List<string> GetStretchTargetOptions()
+    private List<StretchGameOption> GetStretchTargetOptions()
     {
-        var list = new List<string> { "__all__" };
-        foreach (string g in _settings.Settings.WatchedGameProcesses.OrderBy(GetFriendlyGameName))
+        var raw = new List<string>(_settings.Settings.WatchedGameProcesses);
+        // Prioriza jogos já vinculados com Auto-Stretch e os mais populares de FPS
+        var ordered = raw
+            .OrderByDescending(g => !string.IsNullOrWhiteSpace(GetCurrentBoundStretchForTarget(g)))
+            .ThenByDescending(g => g.Equals("VALORANT-Win64-Shipping", StringComparison.OrdinalIgnoreCase) ||
+                                   g.Equals("cs2", StringComparison.OrdinalIgnoreCase) ||
+                                   g.Equals("FortniteClient-Win64-Shipping", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(GetFriendlyGameName)
+            .Select(g => new StretchGameOption(g, GetFriendlyGameName(g)))
+            .ToList();
+
+        ordered.Add(new StretchGameOption("__all__", "Todos os jogos FPS"));
+        return ordered;
+    }
+
+    private void PopulateStretchCombos()
+    {
+        _suppressStretchComboEvents = true;
+        try
         {
-            list.Add(g);
+            var targets = GetStretchTargetOptions();
+            QuickStretchGameCombo.ItemsSource = targets;
+
+            // Se nenhum jogo foi escolhido ainda ou o escolhido saiu, seleciona o 1º vinculado ou Valorant
+            if (!targets.Any(t => t.Key.Equals(_selectedQuickStretchGameKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                _selectedQuickStretchGameKey = targets.FirstOrDefault()?.Key ?? "__all__";
+            }
+            QuickStretchGameCombo.SelectedValue = _selectedQuickStretchGameKey;
+
+            QuickStretchResCombo.ItemsSource = _displayModes;
+            string bound = GetCurrentBoundStretchForTarget(_selectedQuickStretchGameKey);
+            if (!string.IsNullOrWhiteSpace(bound) && _displayModes.Any(m => m.Key.Equals(bound, StringComparison.OrdinalIgnoreCase)))
+            {
+                _selectedQuickStretchResKey = bound;
+            }
+            else if (string.IsNullOrWhiteSpace(_selectedQuickStretchResKey) ||
+                     !_displayModes.Any(m => m.Key.Equals(_selectedQuickStretchResKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                var pref = _displayModes.FirstOrDefault(m => m.Width == 1440 && m.Height == 1080)
+                    ?? _displayModes.FirstOrDefault(m => m.Width == 1280 && m.Height == 960)
+                    ?? _displayModes.FirstOrDefault();
+                _selectedQuickStretchResKey = pref?.Key ?? "";
+            }
+            if (!string.IsNullOrEmpty(_selectedQuickStretchResKey))
+            {
+                QuickStretchResCombo.SelectedValue = _selectedQuickStretchResKey;
+            }
         }
-        return list;
+        finally
+        {
+            _suppressStretchComboEvents = false;
+        }
     }
 
     private static string GetFriendlyGameName(string processName) => processName switch
@@ -1649,11 +1702,6 @@ public partial class MainWindow : Window
     {
         CurrentDisplayModeText.Text = $"Tela atual: {DisplayStretchService.GetCurrentModeLabel()}";
 
-        var targets = GetStretchTargetOptions();
-        _quickStretchGameIndex = Math.Clamp(_quickStretchGameIndex, 0, Math.Max(0, targets.Count - 1));
-        string selectedTarget = targets.Count > 0 ? targets[_quickStretchGameIndex] : "__all__";
-        QuickStretchGameCycleBtn.Content = $"Aplicar em: {GetFriendlyGameName(selectedTarget)}";
-
         var activeEntries = new List<string>();
         if (!string.IsNullOrWhiteSpace(_settings.Settings.DefaultAutoStretchResolution))
             activeEntries.Add($"Todos ({_settings.Settings.DefaultAutoStretchResolution})");
@@ -1676,19 +1724,18 @@ public partial class MainWindow : Window
 
         if (_displayModes.Count == 0)
         {
-            QuickStretchCycleBtn.Content = "Nenhum modo extra detectado";
             QuickStretchTestBtn.IsEnabled = false;
             QuickStretchBindBtn.IsEnabled = false;
             return;
         }
 
-        _quickStretchIndex = Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1);
-        var mode = _displayModes[_quickStretchIndex];
-        QuickStretchCycleBtn.Content = mode.DisplayLabel;
+        var mode = _displayModes.FirstOrDefault(m => m.Key.Equals(_selectedQuickStretchResKey, StringComparison.OrdinalIgnoreCase))
+            ?? _displayModes[0];
+        _selectedQuickStretchResKey = mode.Key;
         QuickStretchTestBtn.IsEnabled = true;
         QuickStretchBindBtn.IsEnabled = true;
 
-        string boundKey = GetCurrentBoundStretchForTarget(selectedTarget);
+        string boundKey = GetCurrentBoundStretchForTarget(_selectedQuickStretchGameKey);
         if (string.IsNullOrWhiteSpace(boundKey))
         {
             QuickStretchBindBtn.Content = "Ativar";
@@ -1704,41 +1751,74 @@ public partial class MainWindow : Window
             QuickStretchBindBtn.Content = "Atualizar";
             QuickStretchBindBtn.Background = CreateFrozenBrush(_theme.Accent);
         }
+
+        RefreshStretchReadinessUi(forceShow: false);
     }
 
-    private void QuickStretchGameCycleBtn_Click(object sender, RoutedEventArgs e)
+    private void QuickStretchGameCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var targets = GetStretchTargetOptions();
-        if (targets.Count == 0) return;
-        _quickStretchGameIndex = (_quickStretchGameIndex + 1) % targets.Count;
-
-        // Se o jogo selecionado já tiver resolução salva, posiciona o seletor nela
-        string target = targets[_quickStretchGameIndex];
-        string bound = GetCurrentBoundStretchForTarget(target);
-        if (!string.IsNullOrWhiteSpace(bound))
+        if (_suppressStretchComboEvents) return;
+        if (QuickStretchGameCombo.SelectedValue is string key && !string.IsNullOrWhiteSpace(key))
         {
-            int idx = _displayModes.FindIndex(m => m.Key.Equals(bound, StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0) _quickStretchIndex = idx;
+            _selectedQuickStretchGameKey = key;
+            string bound = GetCurrentBoundStretchForTarget(key);
+            if (!string.IsNullOrWhiteSpace(bound) && _displayModes.Any(m => m.Key.Equals(bound, StringComparison.OrdinalIgnoreCase)))
+            {
+                _suppressStretchComboEvents = true;
+                try
+                {
+                    _selectedQuickStretchResKey = bound;
+                    QuickStretchResCombo.SelectedValue = bound;
+                }
+                finally { _suppressStretchComboEvents = false; }
+            }
+            UpdateQuickStretchButtonUi();
+        }
+    }
+
+    private void QuickStretchResCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressStretchComboEvents) return;
+        if (QuickStretchResCombo.SelectedValue is string key && !string.IsNullOrWhiteSpace(key))
+        {
+            _selectedQuickStretchResKey = key;
+            UpdateQuickStretchButtonUi();
+        }
+    }
+
+    private void CheckStretchReadyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var report = RefreshStretchReadinessUi(forceShow: true);
+        _osd.ShowMessage(report.AllOk ? "\uE73E" : "\uE7BA", report.Summary);
+    }
+
+    private StretchReadinessReport RefreshStretchReadinessUi(bool forceShow)
+    {
+        string bound = GetCurrentBoundStretchForTarget(_selectedQuickStretchGameKey);
+        var report = DisplayStretchService.CheckStretchReadiness(_selectedQuickStretchGameKey, bound, _selectedQuickStretchResKey);
+
+        bool hasAlert = !string.IsNullOrWhiteSpace(bound) && !report.AllOk;
+        if (forceShow || hasAlert)
+        {
+            StretchReadinessBox.Visibility = Visibility.Visible;
+            StretchReadinessText.Text = report.Details;
+            StretchReadinessText.Foreground = report.AllOk ? EmeraldBrush : AmberBrush;
+        }
+        else
+        {
+            StretchReadinessBox.Visibility = Visibility.Collapsed;
         }
 
-        UpdateQuickStretchButtonUi();
-    }
-
-    private void QuickStretchCycleBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_displayModes.Count == 0) return;
-        _quickStretchIndex = (_quickStretchIndex + 1) % _displayModes.Count;
-        UpdateQuickStretchButtonUi();
+        return report;
     }
 
     private void QuickStretchBindBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_displayModes.Count == 0) return;
-        var targets = GetStretchTargetOptions();
-        if (targets.Count == 0) return;
 
-        string target = targets[Math.Clamp(_quickStretchGameIndex, 0, targets.Count - 1)];
-        var mode = _displayModes[Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1)];
+        string target = string.IsNullOrWhiteSpace(_selectedQuickStretchGameKey) ? "__all__" : _selectedQuickStretchGameKey;
+        var mode = _displayModes.FirstOrDefault(m => m.Key.Equals(_selectedQuickStretchResKey, StringComparison.OrdinalIgnoreCase))
+            ?? _displayModes[0];
         string currentBound = GetCurrentBoundStretchForTarget(target);
         bool disabling = currentBound.Equals(mode.Key, StringComparison.OrdinalIgnoreCase);
 
@@ -1763,6 +1843,7 @@ public partial class MainWindow : Window
 
         _manualNativeOverrideGame = null;
         _settings.SaveSettings();
+        PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
 
         string friendly = GetFriendlyGameName(target);
@@ -1793,9 +1874,13 @@ public partial class MainWindow : Window
                     _osd.ShowMessage("\uE7F4", $"Auto-Stretch aplicado agora: {DisplayStretchService.ActiveStretchLabel}");
                     return;
                 }
+                StretchReadinessBox.Visibility = Visibility.Visible;
+                StretchReadinessText.Text = $"⚠️ {msg}";
+                StretchReadinessText.Foreground = AmberBrush;
                 _osd.ShowMessage("\uE7BA", msg);
                 return;
             }
+            RefreshStretchReadinessUi(forceShow: true);
             _osd.ShowMessage("\uE73E", $"Auto-Stretch salvo para {friendly} ({mode.Width}×{mode.Height})!");
         }
     }
@@ -1803,7 +1888,8 @@ public partial class MainWindow : Window
     private void QuickStretchTestBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_displayModes.Count == 0) return;
-        var mode = _displayModes[Math.Clamp(_quickStretchIndex, 0, _displayModes.Count - 1)];
+        var mode = _displayModes.FirstOrDefault(m => m.Key.Equals(_selectedQuickStretchResKey, StringComparison.OrdinalIgnoreCase))
+            ?? _displayModes[0];
         StartStretchTest10s(mode.Key, keepIfConfirmed: true);
     }
 
@@ -1830,11 +1916,17 @@ public partial class MainWindow : Window
         var (ok, msg) = DisplayStretchService.ApplyStretchMode(modeKey);
         if (!ok)
         {
+            StretchReadinessBox.Visibility = Visibility.Visible;
+            StretchReadinessText.Text = $"⚠️ Falha ao testar: {msg}";
+            StretchReadinessText.Foreground = AmberBrush;
             _osd.ShowMessage("\uE7BA", msg);
             return;
         }
 
         UpdateQuickStretchButtonUi();
+        StretchReadinessBox.Visibility = Visibility.Visible;
+        StretchReadinessText.Text = $"✓ Teste aplicado na tela: {DisplayStretchService.ActiveStretchLabel}. Confirme no modal ou aguarde 10s.";
+        StretchReadinessText.Foreground = EmeraldBrush;
         _isStretchTesting = true;
         _stretchTestSecondsLeft = 10;
 
@@ -3433,6 +3525,8 @@ public partial class MainWindow : Window
         {
             _settings.SaveSettings();
             RenderProcessTagLists();
+            PopulateStretchCombos();
+            UpdateQuickStretchButtonUi();
             StatusText.Text = $"Jogo adicionado: {raw}";
         }
         AddGameInput.Clear();
@@ -3584,6 +3678,7 @@ public partial class MainWindow : Window
         GameProfileTitleText.Text = $"Perfil personalizado: {_selectedProfileGame}";
         StatusText.Text = $"Perfil salvo para {_selectedProfileGame}";
         RenderProcessTagLists();
+        PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
     }
 
@@ -3595,6 +3690,7 @@ public partial class MainWindow : Window
         _manualNativeOverrideGame = null;
         _settings.SaveSettings();
         SelectGameProfile(_selectedProfileGame);
+        PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
         StatusText.Text = $"{_selectedProfileGame} voltou ao padrão global";
     }
