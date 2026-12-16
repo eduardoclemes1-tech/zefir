@@ -2,6 +2,15 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [3.0.0] — 2026-12-16
+- **🎨 Auto-Vibrance / Saturação de Cores por Jogo + Catálogo Pro Players (`DisplayVibranceService`):**
+  - 100% nativo via API oficial já instalada pelo driver da GPU — **NVIDIA (`nvapi64.dll` `NvAPI_GetDVCInfoEx` / `NvAPI_SetDVCLevelEx`)** e **AMD Radeon (`atiadlxx.dll` `ADL_Display_Color_Set`)**, **zero injeção em jogos, 0% risco anti-ban**.
+  - **Catálogo Pro Players pronto em 1 clique:** `Padrão / Natural (50% — aspas/s1mple/ZywOo)`, `NiKo — Controle Fino (60%)`, `FalleN — Equilibrado Pro (70%)`, `Competitivo Recomendado (75%)`, `Shroud / ScreaM (85%)` e `TenZ — Máxima Saturação (100%)`, mais ajuste fino `− / +` de 5% em 5% e botão **Testar agora / Restaurar**.
+  - Captura automaticamente a saturação original do desktop antes de aplicar e **restaura automaticamente ao fechar o jogo** (ou ao sair do Zefir), com notificações OSD estilo Mixers.
+- **🧠 Auto-ISLC: Guardião Automático de Memória Standby (Interface Limpa):**
+  - Substituídos os botões manuais redundantes de RAM (*Otimizar RAM* na aba Turbo, *Otimizar memória RAM* na bandeja e *Purgar Memória Standby* manual no Modo Avançado) pelo toggle inteligente **`Auto-ISLC: Guardião Automático de RAM Standby`**.
+  - Monitora a RAM física livre durante jogos/Modo Game e purga automaticamente o cache Standby ocioso via `NtSetSystemInformation(MemoryPurgeStandbyList)` apenas quando a RAM livre cair abaixo de `1,5 GB` (com cooldown mínimo de 2 min e notificação OSD com a quantidade de RAM liberada). **Zero handle em jogos — 0% risco anti-cheat.**
+
 ## [2.8.0] — 2026-12-16
 - **Sistema de Notificações Flutuantes Empilhadas (OSD estilo Mixers — `OsdWindow`):**
   - Redesign completo das notificações flutuantes: cartões com barra lateral colorida por categoria (**Roxo** = Resolução/Stretch, **Ciano** = Áudio/Call, **Esmeralda** = Modo Game/Ativado, **Âmbar** = Aviso/Restaurado), título + subtítulo descritivo e **empilhamento de até 4 avisos simultâneos** (sem sobrescrever quando Stretch + Áudio + Modo Game disparam juntos!).

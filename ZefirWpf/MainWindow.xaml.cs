@@ -67,6 +67,8 @@ public partial class MainWindow : Window
     private string _selectedProfileStretchKey = "";
     private string? _autoStretchedForGame;
     private string? _manualNativeOverrideGame;
+    private bool _suppressVibranceComboEvents;
+    private string? _autoVibrancedForGame;
     private const string DiscordCallTriggerKey = "__discord_call__";
     private const int WmDeviceChange = 0x0219;
     private bool _suppressAudioComboEvents;
@@ -131,7 +133,6 @@ public partial class MainWindow : Window
             onSelectScenario: sc => Dispatcher.Invoke(() => _ = ApplyScenarioByNameAsync(sc)),
             getActiveScenario: () => _gameMode.ActiveScenario,
             onQuickClean: () => Dispatcher.Invoke(() => _ = RunCleanAsync(silentOsd: true)),
-            onOptimizeRam: () => Dispatcher.Invoke(() => _ = RunOptimizeRamAsync()),
             onRestoreResolution: () => Dispatcher.Invoke(RestoreNativeResolutionAction),
             onToggleAudioOutput: () => Dispatcher.Invoke(ToggleAudioOutputManual),
             onToggleAutostart: () => Dispatcher.Invoke(ToggleAutostartFromTray),
@@ -189,6 +190,8 @@ public partial class MainWindow : Window
         PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
         RefreshAudioDevicesUi();
+        InitializeVibranceUi();
+        UpdateStandbyGuardUi();
         UpdateAimSubTabUi();
         _rawMouse.SampleUpdated += OnRawMouseSampleUpdated;
 
@@ -373,6 +376,8 @@ public partial class MainWindow : Window
         AutoAudioOnlyRestoreCheck.IsChecked = s.AutoAudioOnlyRestoreIfSwitched;
         UpdateDiscordAudioStatusUi();
         RefreshAudioDevicesUi();
+        SyncVibranceUi();
+        UpdateStandbyGuardUi();
     }
 
     private void UpdateSyncStatusLabels()
@@ -684,6 +689,59 @@ public partial class MainWindow : Window
                 }
             }
 
+            // 1c. Auto-Vibrance / Saturação de Cores por Jogo (NVIDIA NVAPI / AMD ADL — 0% risco anti-ban)
+            if (_settings.Settings.AutoVibranceEnabled && _settings.Settings.AutoVibrancePercent > 50)
+            {
+                string? vibGame = FindRunningGameForAudio(runningProcs, runningGame);
+                if (!string.IsNullOrEmpty(vibGame))
+                {
+                    if (_autoVibrancedForGame == null && !DisplayVibranceService.IsBoosted)
+                    {
+                        int targetPct = _settings.Settings.AutoVibrancePercent;
+                        var (vOk, _) = await Task.Run(() => DisplayVibranceService.ApplyVibrancePercent(targetPct, markAsBoosted: true));
+                        if (vOk)
+                        {
+                            _autoVibrancedForGame = vibGame;
+                            SyncVibranceUi();
+                            string friendly = GetFriendlyGameName(vibGame);
+                            ActivityLogService.Record("Auto-Vibrance", $"{friendly}: {targetPct}%");
+                            _osd.ShowNotification(
+                                "\uE790",
+                                $"Cores vivas ({targetPct}%) — {friendly}",
+                                "Auto-Vibrance ativo • Restaura automaticamente ao fechar",
+                                OsdTone.Stretch,
+                                suppressInExclusiveFullscreen: true);
+                        }
+                    }
+                }
+                else if (_autoVibrancedForGame != null && !GameModeService.IsProcessOrAliasRunning(_autoVibrancedForGame, runningProcs))
+                {
+                    string closedGame = GetFriendlyGameName(_autoVibrancedForGame);
+                    _autoVibrancedForGame = null;
+                    if (DisplayVibranceService.IsBoosted)
+                    {
+                        var (rOk, _, restoredPct) = await Task.Run(() => DisplayVibranceService.RestoreOriginalVibrance());
+                        SyncVibranceUi();
+                        if (rOk)
+                        {
+                            ActivityLogService.Record("Auto-Vibrance", $"Restaurado para {restoredPct}%");
+                            _osd.ShowNotification(
+                                "\uE790",
+                                $"{closedGame} fechado — Saturação restaurada ({restoredPct}%)",
+                                "Cores padrão do Desktop restauradas",
+                                OsdTone.Stretch,
+                                suppressInExclusiveFullscreen: true);
+                        }
+                    }
+                }
+            }
+            else if (_autoVibrancedForGame != null && DisplayVibranceService.IsBoosted)
+            {
+                _autoVibrancedForGame = null;
+                await Task.Run(() => DisplayVibranceService.RestoreOriginalVibrance());
+                SyncVibranceUi();
+            }
+
             // 2. Detecção automática de jogos para Modo Game (aguarda 3 ciclos = ~7,5s para o jogo/DirectX/anti-cheat estabilizarem)
             if (_settings.Settings.AutoGameModeDetect)
             {
@@ -733,6 +791,24 @@ public partial class MainWindow : Window
             else
             {
                 _detectedGameTicks = 0;
+            }
+
+            // 2b. Auto-ISLC (Standby Guard): purga Standby ociosa automaticamente quando RAM livre cai durante jogos (0% toque no jogo)
+            if (_settings.Settings.AutoStandbyPurgeEnabled && (runningGame != null || _gameMode.IsActive))
+            {
+                int thresholdMb = _settings.Settings.AutoStandbyThresholdMb;
+                var (purged, freedBytes, freeAfterGb) = await Task.Run(() => AdvancedTweaksService.TryAutoPurgeStandbyIfNeeded(thresholdMb));
+                if (purged && freedBytes >= 64L * 1024 * 1024)
+                {
+                    string freedLabel = SystemHealthService.FormatBytes(freedBytes);
+                    ActivityLogService.Record("Auto-ISLC", $"Standby purgada: +{freedLabel} ({freeAfterGb:0.1} GB livres)");
+                    _osd.ShowNotification(
+                        "\uE950",
+                        $"Standby Guard: +{freedLabel} RAM livres",
+                        $"Memória ociosa liberada automaticamente ({freeAfterGb:0.1} GB livres • 0% toque no jogo)",
+                        OsdTone.Success,
+                        suppressInExclusiveFullscreen: true);
+                }
             }
 
             // 3. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo ou tela cheia ativa)

@@ -32,6 +32,8 @@ public static class AdvancedTweaksService
 
     private static uint _activeTimerResolution;
     private static bool _timerBoostActive;
+    private static DateTime _lastAutoStandbyPurgeUtc = DateTime.MinValue;
+    private static bool _standbyPrivilegeGranted;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Luid
@@ -269,17 +271,17 @@ public static class AdvancedTweaksService
             },
             new()
             {
-                Id = "purge_standby",
-                Title = "Purgar Memória Standby do Windows",
-                ShortDescription = "Esvazia manualmente o cache de Standby preso na RAM (estilo RAMMap/ISLC)",
-                ImpactTag = "AÇÃO RAM",
+                Id = "auto_standby_guard",
+                Title = "Auto-ISLC: Guardião Automático de RAM Standby",
+                ShortDescription = "Purga automaticamente o cache Standby do Windows quando a RAM livre cai durante jogos (0% toque no jogo)",
+                ImpactTag = "AUTO RAM",
                 RequiresAdmin = true,
                 RequiresReboot = false,
-                IsActionOnly = true,
-                WhatItDoes = "Habilita SeProfileSingleProcessPrivilege e invoca NtSetSystemInformation(MemoryPurgeStandbyList) sob demanda para liberar páginas em espera presas na RAM.",
-                Benefits = "• Resolve travamentos e quedas bruscas de FPS em PCs com 8–16 GB quando a lista de Standby do Windows não esvazia sozinha.\n• Executa apenas quando você clicar (nunca em loop automático durante partidas).",
-                Drawbacks = "• Remove arquivos pré-carregados da RAM: programas reabertos logo em seguida podem levar alguns segundos extras para carregar do SSD/HD.\n• Evite executar no meio de uma partida aberta.",
-                IsApplied = false
+                IsActionOnly = false,
+                WhatItDoes = "Monitora a RAM física livre durante jogos/Modo Game. Quando a memória livre cair abaixo do limite (padrão 1,5 GB), invoca NtSetSystemInformation(MemoryPurgeStandbyList) automaticamente com intervalo mínimo de 2 min.",
+                Benefits = "• Elimina micro-travadas (1% lows) em partidas longas sem precisar clicar em nada manualmente.\n• 0% risco anti-ban: atua apenas na lista Standby ociosa do Windows, sem jamais abrir handle nem tocar na memória do jogo.",
+                Drawbacks = "• Requer Modo Administrador (privilégio SeProfileSingleProcessPrivilege).\n• Arquivos em cache ocioso fora do jogo são limpos (apps abertos depois podem levar 1–2s extras do SSD).",
+                IsApplied = settings.Settings.AutoStandbyPurgeEnabled
             },
             // ==================== POLÍTICAS DE GRUPO OFICIAIS (GPO VIA REGISTRO) ====================
             new()
@@ -495,8 +497,14 @@ public static class AdvancedTweaksService
                 case "disable_sysmain":
                     return SetWindowsServiceState("SysMain", disable: enable, restoreStartMode: "auto", displayName: "SysMain");
 
-                case "purge_standby":
-                    return PurgeStandbyMemory();
+                case "auto_standby_guard":
+                    if (enable && !WindowsThemeService.IsRunningAsAdmin())
+                        return (false, "Requer Modo Administrador (clique no escudo no topo) para ativar o Auto-ISLC.");
+                    settings.Settings.AutoStandbyPurgeEnabled = enable;
+                    settings.SaveSettings();
+                    return (true, enable
+                        ? $"Auto-ISLC (Standby Guard) ATIVADO (< {settings.Settings.AutoStandbyThresholdMb / 1024.0:0.#} GB livres)"
+                        : "Auto-ISLC (Standby Guard) DESATIVADO");
 
                 case "gpo_exclude_wu_drivers":
                     return SetPolicyDword(@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", enable, 1,
@@ -720,30 +728,50 @@ public static class AdvancedTweaksService
         }
     }
 
-    public static (bool Ok, string Message) PurgeStandbyMemory()
+    /// <summary>
+    /// Auto-ISLC (Standby Guard): purga automaticamente a lista de Standby ociosa do Windows
+    /// SOMENTE quando a RAM física livre cair abaixo do limiar configurado, com cooldown rígido de 2 minutos.
+    /// Zero handle em processos de jogo — 0% risco anti-cheat.
+    /// </summary>
+    public static (bool Purged, long FreedBytes, double FreeRamAfterGb) TryAutoPurgeStandbyIfNeeded(int thresholdMb)
     {
         if (!WindowsThemeService.IsRunningAsAdmin())
-            return (false, "Requer Modo Administrador (clique no escudo no topo).");
+            return (false, 0, 0);
 
-        if (SystemHealthService.IsAnyFullscreenOrD3DGameActive())
-            return (false, "Feche o jogo em tela cheia antes de purgar a memória Standby.");
+        if ((DateTime.UtcNow - _lastAutoStandbyPurgeUtc).TotalSeconds < 120)
+            return (false, 0, 0);
 
-        if (!EnablePrivilege("SeProfileSingleProcessPrivilege"))
-            return (false, "Não foi possível obter privilégio SeProfileSingleProcessPrivilege.");
+        var (_, usedBeforeGb, totalGb) = SystemHealthService.GetRamSnapshot();
+        if (totalGb <= 0) return (false, 0, 0);
+
+        double freeBeforeGb = Math.Max(0, totalGb - usedBeforeGb);
+        double thresholdGb = Math.Clamp(thresholdMb, 512, 8192) / 1024.0;
+        if (freeBeforeGb >= thresholdGb)
+            return (false, 0, freeBeforeGb);
+
+        if (!_standbyPrivilegeGranted)
+        {
+            _standbyPrivilegeGranted = EnablePrivilege("SeProfileSingleProcessPrivilege");
+            if (!_standbyPrivilegeGranted) return (false, 0, freeBeforeGb);
+        }
 
         try
         {
+            _lastAutoStandbyPurgeUtc = DateTime.UtcNow;
             int command = MemoryPurgeStandbyList;
             int status = NtSetSystemInformation(SystemMemoryListInformation, ref command, sizeof(int));
-            if (status == 0)
-                return (true, "Memória Standby do Windows limpa com sucesso!");
+            if (status != 0)
+                return (false, 0, freeBeforeGb);
 
-            return (false, $"Windows recusou a purga de Standby (status 0x{status:X8}).");
+            var (_, usedAfterGb, _) = SystemHealthService.GetRamSnapshot();
+            double freeAfterGb = Math.Max(0, totalGb - usedAfterGb);
+            long freedBytes = (long)Math.Max(0, (freeAfterGb - freeBeforeGb) * 1024.0 * 1024.0 * 1024.0);
+            return (true, freedBytes, freeAfterGb);
         }
         catch (Exception ex)
         {
-            App.LogError("AdvancedTweaksService.PurgeStandbyMemory", ex);
-            return (false, "Erro ao purgar memória Standby.");
+            App.LogError("AdvancedTweaksService.TryAutoPurgeStandbyIfNeeded", ex);
+            return (false, 0, freeBeforeGb);
         }
     }
 

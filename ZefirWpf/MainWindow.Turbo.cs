@@ -710,9 +710,19 @@ public partial class MainWindow
             _autoStretchedForGame = null;
         }
         var (ok, msg) = DisplayStretchService.RestoreNativeResolution();
+        if (DisplayVibranceService.IsBoosted)
+        {
+            _autoVibrancedForGame = null;
+            DisplayVibranceService.RestoreOriginalVibrance();
+            SyncVibranceUi();
+        }
         UpdateQuickStretchButtonUi();
         if (ok) ActivityLogService.Record("Resolução", msg);
-        _osd.ShowMessage(ok ? "\uE7F4" : "\uE7BA", msg);
+        _osd.ShowNotification(
+            ok ? "\uE7F4" : "\uE7BA",
+            ok ? "Resolução e cores padrão restauradas" : "Falha ao restaurar resolução",
+            ok ? DisplayStretchService.GetCurrentModeLabel() : msg,
+            ok ? OsdTone.Stretch : OsdTone.Warning);
     }
 
     private void StartStretchTest10s(string modeKey, bool keepIfConfirmed)
@@ -933,27 +943,232 @@ public partial class MainWindow
         }
     }
 
-    private async void OptimizeRamBtn_Click(object sender, RoutedEventArgs e)
-        => await RunOptimizeRamAsync();
-
-    private async Task RunOptimizeRamAsync()
+    private void UpdateStandbyGuardUi()
     {
-        OptimizeRamBtn.IsEnabled = false;
-        OptimizeRamBtn.Content = "Otimizando...";
+        bool enabled = _settings.Settings.AutoStandbyPurgeEnabled;
+        double gb = _settings.Settings.AutoStandbyThresholdMb / 1024.0;
+        StandbyGuardBtn.Content = enabled
+            ? $"Auto-ISLC: ON (< {gb:0.#} GB)"
+            : "Auto-ISLC: OFF";
+        StandbyGuardBtn.Background = enabled
+            ? CreateFrozenBrush(Color.FromArgb(62, 16, 185, 129))
+            : CreateFrozenBrush(Color.FromArgb(30, 255, 255, 255));
+    }
+
+    private void StandbyGuardBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settings.Settings.AutoStandbyPurgeEnabled)
+        {
+            _settings.Settings.AutoStandbyPurgeEnabled = false;
+            _settings.SaveSettings();
+            UpdateStandbyGuardUi();
+            if (_advancedSectionExpanded) RefreshAdvancedTweaksList();
+            ActivityLogService.Record("Auto-ISLC", "Guardião Automático de RAM Standby desativado");
+            _osd.ShowNotification("\uE950", "Auto-ISLC (Standby Guard) DESATIVADO", "Purga automática de memória Standby desligada", OsdTone.Warning);
+            return;
+        }
+
+        if (!WindowsThemeService.IsRunningAsAdmin())
+        {
+            _osd.ShowNotification("\uE72E", "Requer Modo Administrador", "Clique no escudo no topo do Zefir para ativar o Auto-ISLC", OsdTone.Warning);
+            return;
+        }
+
+        double gb = _settings.Settings.AutoStandbyThresholdMb / 1024.0;
+        ShowCustomConfirmModal(
+            title: "Auto-ISLC: Guardião Automático de RAM Standby",
+            badges: "0% risco anti-ban  •  100% automático  •  API nativa do Windows",
+            whatItDoes: $"Durante jogos ou Modo Game, monitora sua RAM física livre e purga automaticamente o cache Standby ocioso do Windows sempre que a memória livre cair abaixo de {gb:0.#} GB (com intervalo mínimo de 2 min).",
+            benefits: "• Reduz micro-travadas e melhora 1% lows em partidas longas sem precisar clicar em nenhum botão manual.\n• 0% risco anti-cheat: jamais abre handle nem mexe na memória do jogo — atua apenas na lista Standby ociosa do Windows.",
+            drawbacks: "• Requer Modo Administrador (privilégio SeProfileSingleProcessPrivilege).\n• Arquivos em cache ocioso fora do jogo serão recarregados do SSD quando você reabrir outros apps depois.",
+            confirmLabel: "Ativar Auto-ISLC",
+            onConfirmAsync: () =>
+            {
+                _settings.Settings.AutoStandbyPurgeEnabled = true;
+                _settings.SaveSettings();
+                UpdateStandbyGuardUi();
+                if (_advancedSectionExpanded) RefreshAdvancedTweaksList();
+                ActivityLogService.Record("Auto-ISLC", $"Ativado automaticamente (< {gb:0.#} GB livres)");
+                _osd.ShowNotification("\uE950", "Auto-ISLC (Standby Guard) ATIVADO", $"Purga automática abaixo de {gb:0.#} GB livres durante jogos", OsdTone.Success);
+                return Task.CompletedTask;
+            });
+    }
+
+    // ==================== SATURAÇÃO DE CORES / AUTO-VIBRANCE (PRO CATALOG) ====================
+
+    private void InitializeVibranceUi()
+    {
+        _suppressVibranceComboEvents = true;
         try
         {
-            long freed = await Task.Run(() => SystemHealthService.OptimizeRam(_settings.Settings.WatchedGameProcesses));
-            UpdateHealthUi();
-            string msg = freed > 2 * 1024 * 1024
-                ? $"RAM otimizada: +{SystemHealthService.FormatBytes(freed)} livres"
-                : "Memória RAM já está otimizada";
-            _osd.ShowMessage("\uE950", msg);
+            VibranceProCombo.ItemsSource = DisplayVibranceService.ProCatalog;
+            var backend = DisplayVibranceService.DetectGpuBackend();
+            VibranceGpuBadgeText.Text = backend switch
+            {
+                VibranceGpuBackend.Nvidia => "NVIDIA",
+                VibranceGpuBackend.Amd => "AMD",
+                _ => "Sem GPU dedicada"
+            };
+            VibranceGpuBadgeText.Foreground = backend == VibranceGpuBackend.None ? AmberBrush : EmeraldBrush;
         }
         finally
         {
-            OptimizeRamBtn.Content = "Otimizar RAM";
-            OptimizeRamBtn.IsEnabled = true;
+            _suppressVibranceComboEvents = false;
         }
+        SyncVibranceUi();
+    }
+
+    private void SyncVibranceUi()
+    {
+        _suppressVibranceComboEvents = true;
+        try
+        {
+            var s = _settings.Settings;
+            int pct = Math.Clamp(s.AutoVibrancePercent, 50, 100);
+            AutoVibranceCheck.IsChecked = s.AutoVibranceEnabled;
+            VibrancePercentText.Text = $"{pct}%";
+
+            var match = DisplayVibranceService.FindPresetByPercent(pct);
+            if (match != null)
+            {
+                VibranceProCombo.SelectedValue = match.Percent;
+                VibrancePresetDescText.Text = match.Description;
+            }
+            else
+            {
+                VibranceProCombo.SelectedIndex = -1;
+                VibrancePresetDescText.Text = $"Saturação personalizada ({pct}%) • Aplicada via driver oficial da GPU ao abrir jogos.";
+            }
+
+            VibrancePreviewBtn.Content = DisplayVibranceService.IsBoosted
+                ? "Restaurar (50%)"
+                : "Testar agora";
+        }
+        finally
+        {
+            _suppressVibranceComboEvents = false;
+        }
+    }
+
+    private void AutoVibranceCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool enable = AutoVibranceCheck.IsChecked == true;
+        if (enable && DisplayVibranceService.DetectGpuBackend() == VibranceGpuBackend.None)
+        {
+            AutoVibranceCheck.IsChecked = false;
+            _osd.ShowNotification("\uE7BA", "GPU NVIDIA/AMD não detectada", "Auto-Vibrance nativo requer driver NVIDIA ou AMD Adrenalin.", OsdTone.Warning);
+            return;
+        }
+
+        _settings.Settings.AutoVibranceEnabled = enable;
+        _settings.SaveSettings();
+
+        if (!enable)
+        {
+            _autoVibrancedForGame = null;
+            if (DisplayVibranceService.IsBoosted)
+            {
+                DisplayVibranceService.RestoreOriginalVibrance();
+            }
+            SyncVibranceUi();
+            _osd.ShowNotification("\uE790", "Auto-Vibrance DESATIVADO", "Cores padrão do monitor mantidas", OsdTone.Warning);
+            return;
+        }
+
+        int pct = _settings.Settings.AutoVibrancePercent;
+        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        string? vibGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame(runningProcs));
+        if (!string.IsNullOrEmpty(vibGame) && pct > 50)
+        {
+            var (ok, msg) = DisplayVibranceService.ApplyVibrancePercent(pct, markAsBoosted: true);
+            if (ok)
+            {
+                _autoVibrancedForGame = vibGame;
+                SyncVibranceUi();
+                ActivityLogService.Record("Auto-Vibrance", $"{GetFriendlyGameName(vibGame)}: {pct}%");
+                _osd.ShowNotification("\uE790", $"Cores vivas ({pct}%) — {GetFriendlyGameName(vibGame)}", "Auto-Vibrance ativado agora • Restaura ao fechar", OsdTone.Stretch);
+                return;
+            }
+            _osd.ShowNotification("\uE7BA", "Falha ao aplicar saturação", msg, OsdTone.Warning);
+            return;
+        }
+
+        _osd.ShowNotification("\uE790", $"Auto-Vibrance ATIVADO ({pct}%)", "Aplicará cores vivas ao abrir seus jogos", OsdTone.Stretch);
+    }
+
+    private void VibranceProCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressVibranceComboEvents) return;
+        if (VibranceProCombo.SelectedItem is VibranceProPreset preset)
+        {
+            ApplyVibranceSelection(preset.Percent, preset.Name);
+        }
+    }
+
+    private void VibranceMinusBtn_Click(object sender, RoutedEventArgs e)
+        => ApplyVibranceSelection(Math.Clamp(_settings.Settings.AutoVibrancePercent - 5, 50, 100), null);
+
+    private void VibrancePlusBtn_Click(object sender, RoutedEventArgs e)
+        => ApplyVibranceSelection(Math.Clamp(_settings.Settings.AutoVibrancePercent + 5, 50, 100), null);
+
+    private void ApplyVibranceSelection(int percent, string? presetLabel)
+    {
+        _settings.Settings.AutoVibrancePercent = Math.Clamp(percent, 50, 100);
+        _settings.SaveSettings();
+
+        // Se já estiver com preview ou jogo com vibrance ativo, atualiza ao vivo na hora!
+        if (DisplayVibranceService.IsBoosted)
+        {
+            if (percent <= 50)
+            {
+                DisplayVibranceService.RestoreOriginalVibrance();
+            }
+            else
+            {
+                DisplayVibranceService.ApplyVibrancePercent(percent, markAsBoosted: true);
+            }
+        }
+
+        SyncVibranceUi();
+        string title = string.IsNullOrWhiteSpace(presetLabel)
+            ? $"Saturação definida: {percent}%"
+            : $"{presetLabel} ({percent}%)";
+        _osd.ShowNotification(
+            "\uE790",
+            title,
+            _settings.Settings.AutoVibranceEnabled ? "Aplicado automaticamente ao abrir jogos" : "Marque a caixinha acima ou clique em Testar agora",
+            OsdTone.Stretch);
+    }
+
+    private void VibrancePreviewBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (DisplayVibranceService.IsBoosted)
+        {
+            _autoVibrancedForGame = null;
+            var (rOk, rMsg, restoredPct) = DisplayVibranceService.RestoreOriginalVibrance();
+            SyncVibranceUi();
+            _osd.ShowNotification(
+                "\uE790",
+                rOk ? $"Cores padrão restauradas ({restoredPct}%)" : "Não foi possível restaurar",
+                rOk ? DisplayVibranceService.GetBackendLabel() : rMsg,
+                rOk ? OsdTone.Stretch : OsdTone.Warning);
+            return;
+        }
+
+        int pct = Math.Clamp(_settings.Settings.AutoVibrancePercent, 50, 100);
+        if (pct <= 50)
+        {
+            _osd.ShowNotification("\uE790", "Escolha um perfil acima de 50% para testar", "Ex.: Competitivo (75%) ou TenZ (100%)", OsdTone.Warning);
+            return;
+        }
+
+        var (ok, msg) = DisplayVibranceService.ApplyVibrancePercent(pct, markAsBoosted: true);
+        SyncVibranceUi();
+        _osd.ShowNotification(
+            ok ? "\uE790" : "\uE7BA",
+            ok ? $"Preview de Saturação ativo ({pct}%)" : "Falha no Auto-Vibrance",
+            ok ? $"{DisplayVibranceService.GetBackendLabel()} • Clique novamente para restaurar" : msg,
+            ok ? OsdTone.Stretch : OsdTone.Warning);
     }
 
     private async void QuickCleanShortcutBtn_Click(object sender, RoutedEventArgs e)

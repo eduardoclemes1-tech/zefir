@@ -576,6 +576,98 @@
                                     </StackPanel>
                                 </Border>
 
+                                <!-- Saturação de Cores / Auto-Vibrance (NVIDIA NVAPI / AMD ADL — 0% risco anti-ban) -->
+                                <Border Background="#7C1B182E" BorderBrush="#66EC4899" BorderThickness="1" CornerRadius="3" Padding="10,8" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="🎨 Saturação (Auto-Vibrance)"
+                                                       Foreground="#FBCFE8"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="VibranceGpuBadgeText"
+                                                       Grid.Column="1"
+                                                       Text="GPU"
+                                                       Foreground="#9E9AB6"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"/>
+                                            <Button x:Name="VibrancePreviewBtn"
+                                                    Grid.Column="2"
+                                                    Content="Testar agora"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.2"
+                                                    Padding="8,2"
+                                                    Click="VibrancePreviewBtn_Click"/>
+                                        </Grid>
+
+                                        <CheckBox x:Name="AutoVibranceCheck"
+                                                  Style="{StaticResource ModernCheckBoxStyle}"
+                                                  Content="Ativar cores vivas ao abrir jogos (restaura ao fechar)"
+                                                  FontSize="10.4"
+                                                  Margin="0,0,0,6"
+                                                  Click="AutoVibranceCheck_Click"/>
+
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="38"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="VibranceProCombo"
+                                                      Grid.Column="0"
+                                                      Style="{StaticResource DarkComboBoxStyle}"
+                                                      Height="24"
+                                                      DisplayMemberPath="DisplayLabel"
+                                                      SelectedValuePath="Percent"
+                                                      Margin="0,0,5,0"
+                                                      SelectionChanged="VibranceProCombo_SelectionChanged"/>
+                                            <Button x:Name="VibranceMinusBtn"
+                                                    Grid.Column="1"
+                                                    Content="−"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Width="24"
+                                                    Height="24"
+                                                    Padding="0"
+                                                    FontSize="12"
+                                                    Click="VibranceMinusBtn_Click"/>
+                                            <TextBlock x:Name="VibrancePercentText"
+                                                       Grid.Column="2"
+                                                       Text="75%"
+                                                       Foreground="#F4F4F8"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="10.8"
+                                                       FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+                                            <Button x:Name="VibrancePlusBtn"
+                                                    Grid.Column="3"
+                                                    Content="+"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    Width="24"
+                                                    Height="24"
+                                                    Padding="0"
+                                                    FontSize="12"
+                                                    Click="VibrancePlusBtn_Click"/>
+                                        </Grid>
+
+                                        <TextBlock x:Name="VibrancePresetDescText"
+                                                   Text="Catálogo Pro Players • Zero injeção de DLL (mesma API do Painel NVIDIA/AMD)."
+                                                   Foreground="#9E9AB6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- Relatório Forense Pós-Partida (Caixa-Preta — aparece ao fechar o jogo) -->
                                 <Border x:Name="PostMatchReportCard"
                                         Visibility="Collapsed"
@@ -622,12 +714,13 @@
                                             <Border Background="#2AFFFFFF" Height="4" CornerRadius="2" Margin="0,0,0,8">
                                                 <Border x:Name="RamBarFill" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="40" CornerRadius="2"/>
                                             </Border>
-                                            <Button x:Name="OptimizeRamBtn"
-                                                    Content="Otimizar RAM"
+                                            <Button x:Name="StandbyGuardBtn"
+                                                    Content="Auto-ISLC: OFF"
                                                     Style="{StaticResource PillButtonStyle}"
                                                     Height="26"
-                                                    FontSize="10.5"
-                                                    Click="OptimizeRamBtn_Click"/>
+                                                    FontSize="10.2"
+                                                    ToolTip="Purga automaticamente a memória Standby do Windows quando a RAM livre cair abaixo de 1,5 GB durante jogos (0% toque no jogo)"
+                                                    Click="StandbyGuardBtn_Click"/>
                                         </StackPanel>
                                     </Border>
 

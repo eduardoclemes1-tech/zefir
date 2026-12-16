@@ -32,7 +32,6 @@ public sealed class TrayService : IDisposable
         Action<string> onSelectScenario,
         Func<string> getActiveScenario,
         Action onQuickClean,
-        Action onOptimizeRam,
         Action onRestoreResolution,
         Action onToggleAudioOutput,
         Action onToggleAutostart,
@@ -80,8 +79,7 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(scenariosMenu);
 
         menu.Items.Add("Limpeza rápida agora", null, (_, _) => onQuickClean());
-        menu.Items.Add("Otimizar memória RAM", null, (_, _) => onOptimizeRam());
-        menu.Items.Add("Restaurar resolução nativa", null, (_, _) => onRestoreResolution());
+        menu.Items.Add("Restaurar resolução e cores padrão", null, (_, _) => onRestoreResolution());
         menu.Items.Add("Alternar áudio (Headset ↔ Caixa)", null, (_, _) => onToggleAudioOutput());
         menu.Items.Add(new Forms.ToolStripSeparator());
 

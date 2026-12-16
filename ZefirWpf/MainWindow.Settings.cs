@@ -1045,6 +1045,7 @@ public partial class MainWindow
             _forensics.StopSession(saveReport: false);
             if (_gameMode.IsActive || _gameMode.ActiveScenario != "normal") _gameMode.Deactivate();
             if (DisplayStretchService.IsStretched) DisplayStretchService.RestoreNativeResolution();
+            if (DisplayVibranceService.IsBoosted) DisplayVibranceService.RestoreOriginalVibrance();
             if (_autoAudioSwitchedReason != null &&
                 (_autoAudioRestorable || !_settings.Settings.AutoAudioOnlyRestoreIfSwitched) &&
                 !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))

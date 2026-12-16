@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-v2.8.0-8B5CF6)
+![Version](https://img.shields.io/badge/version-v3.0.0-8B5CF6)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![.NET 8](https://img.shields.io/badge/.NET_8-WPF_Native-512BD4?logo=dotnet&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
@@ -33,7 +33,7 @@ Escolha a opção que preferir (sempre baixa a versão mais recente):
 |---|---|---|
 | [**`GUIA_COMPLETO.md`**](GUIA_COMPLETO.md) | Usuários | Checklist de 5 minutos, explicação de cada aba/botão e FAQ de solução rápida |
 | [**`docs/ARQUITETURA_E_SEGURANCA.md`**](docs/ARQUITETURA_E_SEGURANCA.md) | Desenvolvedores & Curiosos | Mapa de todos os serviços, APIs Win32/COM, ponte `Zefir ↔ Mixers` e matriz anti-cheat |
-| [**`CHANGELOG.md`**](CHANGELOG.md) | Todos | Histórico detalhado de cada versão (`v1.0.0` até `v2.8.0`) |
+| [**`CHANGELOG.md`**](CHANGELOG.md) | Todos | Histórico detalhado de cada versão (`v1.0.0` até `v3.0.0`) |
 | [**`IA_MEMORY.md`**](IA_MEMORY.md) | Manutenção & IA | Memória técnica, regras de ouro e histórico consolidado do projeto |
 
 ---
@@ -48,11 +48,14 @@ O **Zefir** foi construído para **nunca comprometer sua conta, seus jogos nem a
 
 ---
 
-## ✨ Os 5 Módulos do Zefir (`v2.8.0`)
+## ✨ Os 5 Módulos do Zefir (`v3.0.0`)
 
-### ⚡ 1. Turbo, Auto-Stretch, Áudio Automático & Diagnóstico
+### ⚡ 1. Turbo, Auto-Stretch, Áudio Automático, Auto-Vibrance & Auto-ISLC
 - **🖥️ Auto-Stretch Real por Jogo (FPS):** no topo da aba Turbo, com **4 resoluções pré-definidas em 1 clique** (`Nativa`, `4:3 Nítida`, `4:3 Clássica Pro`, `Ultra Esticada`), seletor de jogo, teste seguro de **10 segundos** (reversão automática), **Atalho Global (Esticada ↔ Nativa)**, **Verificador de Prontidão Valorant (`GameUserSettings.ini`) & CS2 (`cs2_video.txt`)** (somente leitura) e restauração **somente ao fechar o jogo** (Alt+Tab instantâneo sem piscar em Janela Sem Borda).
 - **🎧 Troca Automática de Áudio (Jogos & Calls de Voz):** alterna automaticamente entre **Headset** e **Caixa de Som** (+ microfone opcional) via Windows Core Audio COM (`IPolicyConfig` + `IAudioSessionManager2`). Muda para o Fone ao abrir um jogo **ou entrar em call no Discord / PTB / Canary / Vesktop / ArmCord / TeamSpeak**, mantém o Fone enquanto qualquer um dos dois estiver ativo (carência de ~5s), respeita se você já estava no fone manualmente, atualiza Plug & Play automaticamente (`WM_DEVICECHANGE`), alerta sobre microfones **Bluetooth Hands-Free** e tem **Atalho Global** dedicado.
+- **🎨 Saturação de Cores / Auto-Vibrance + Catálogo Pro Players:** aplica Digital Vibrance nativamente via **NVIDIA NVAPI (`nvapi64.dll`)** ou **AMD ADL (`atiadlxx.dll`)** ao abrir jogos e restaura ao fechar — com catálogo pronto de **Pro Players** (`Padrão 50%`, `NiKo 60%`, `FalleN 70%`, `Competitivo 75%`, `Shroud/ScreaM 85%`, `TenZ 100%`), ajuste fino e preview ao vivo.
+- **🧠 Auto-ISLC (Guardião Automático de RAM Standby):** purga automaticamente o cache Standby ocioso do Windows durante partidas longas sempre que a RAM livre cair abaixo de `1,5 GB` (cooldown de 2 min, zero toque em processos de jogos — sem botões manuais poluindo a interface).
+- **🔔 Notificações Flutuantes Empilhadas (OSD estilo Mixers):** até 4 avisos simultâneos com barra lateral colorida por categoria, visíveis em jogos Janela Sem Borda sem roubar foco (`WS_EX_NOACTIVATE`).
 - **🎭 Orquestrador de 4 Cenários** *(no painel ou clique direito na bandeja)*: **Competitivo**, **Streamer** (OBS/Discord 100% blindados), **Foco / Trabalho** e **Silencioso / Economia**.
 - **🧠 EcoQoS & Isolamento de E-Cores / CCD Secundário** (*Process Lasso Reverso*): direciona apenas apps comuns da sua lista branca de fundo para E-Cores/CCD secundário sem fechar suas abas — **nunca toca no processo do jogo**.
 - **🕵️ Caixa-Preta Forense Pós-Partida:** registra métricas globais do Windows durante a partida (zero DLL/handles em jogos) e exibe ao sair um relatório de gargalos de CPU, RAM e rede com botão `+ EcoQoS` em 1 clique.

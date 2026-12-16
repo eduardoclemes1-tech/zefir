@@ -264,6 +264,7 @@ public partial class MainWindow
                         else
                         {
                             captured.IsApplied = false;
+                            if (captured.Id == "auto_standby_guard") UpdateStandbyGuardUi();
                             ActivityLogService.Record("Avançado", $"{captured.Title} — revertido");
                         }
                         _osd.ShowMessage(ok ? "\uE73E" : "\uE7BA", msg);
@@ -380,6 +381,7 @@ public partial class MainWindow
         {
             item.IsApplied = ok;
             if (toggle != null) toggle.IsChecked = ok;
+            if (item.Id == "auto_standby_guard") UpdateStandbyGuardUi();
         }
         else
         {

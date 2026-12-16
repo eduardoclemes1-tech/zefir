@@ -39,7 +39,13 @@ public class UserSettings
     public SetupSnapshot? SavedSetupSnapshot { get; set; }
     public bool AdvancedHighPrecisionTimer { get; set; } = false;
     public bool AutoSwitchPowerOnBattery { get; set; } = false;
+    public bool AutoStandbyPurgeEnabled { get; set; } = false;
+    public int AutoStandbyThresholdMb { get; set; } = 1536;
     public string DefaultAutoStretchResolution { get; set; } = "";
+
+    // Auto-Vibrance (Saturação de Cores por Jogo — NVIDIA NVAPI / AMD ADL)
+    public bool AutoVibranceEnabled { get; set; } = false;
+    public int AutoVibrancePercent { get; set; } = 75;
 
     // Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional)
     public bool AutoAudioSwitchEnabled { get; set; } = false;
@@ -299,6 +305,8 @@ public class SettingsService
             s.AimConversionMode = "cm360";
         else
             s.AimConversionMode = "mdh0";
+        s.AutoStandbyThresholdMb = Math.Clamp(s.AutoStandbyThresholdMb, 512, 8192);
+        s.AutoVibrancePercent = Math.Clamp(s.AutoVibrancePercent, 50, 100);
         s.AimStretchIndex = Math.Clamp(s.AimStretchIndex, 0, 4);
     }
 }
