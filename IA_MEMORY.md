@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco DWM (`ACCENT_ENABLE_BLURBEHIND = 3` compatível com 144Hz–240Hz), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases (com cache-buster).
-- **Versão atual:** `v3.2.0`
+- **Versão atual:** `v3.3.0`
 - **Documentação organizada:** `README.md` (vitrine), `GUIA_COMPLETO.md` (manual prático + FAQ), `docs/ARQUITETURA_E_SEGURANCA.md` (arquitetura técnica, APIs e segurança) e `CHANGELOG.md` (histórico).
 
 ## 2. Arquitetura (`ZefirWpf/`)
@@ -83,6 +83,7 @@
 - **`v3.0.0`** (2026-12-16): **Auto-Vibrance + Catálogo Pro Players (`DisplayVibranceService`)** 100% nativo via NVIDIA NVAPI (`nvapi64.dll`) / AMD ADL (`atiadlxx.dll`) com restauração automática ao fechar o jogo + **Auto-ISLC (Guardião Automático de RAM Standby)** substituindo os botões manuais redundantes de RAM (0% toque em jogos, cooldown 2 min, notificação OSD).
 - **`v3.1.0`** (2026-12-16): Suite de testes automatizados **`Zefir.Tests`** (xUnit) + **Teste de Tempo de Reação (ms)** (`ReactionTestWindow`) na aba Mira + botão **Copiar Diagnóstico Completo** (1 clique) no Check-up Gamer.
 - **`v3.2.0`** (2026-12-16): **Novo visual Windows 11 Fluent Grafite 100% dinâmico pela cor do SO** (`WindowsThemeService.BuildPalette` com `AccentColor`/`ColorizationColor` + contraste automático `AccentOnFill` em tempo real, zero roxo hardcoded), ícones vetoriais `Segoe MDL2 Assets` + abas com indicador underline, **3 Cards Retráteis (Accordion)** com status ao vivo na aba `Turbo` (Auto-Stretch, Áudio Automático, Auto-Vibrance), OSD grafite refinado e **`dotnet test` xUnit ativado no `.github/workflows/build-windows.yml`**.
+- **`v3.3.0`** (2026-12-16): **Instalador Oficial do Windows (`Zefir-Setup.exe` via Inno Setup em Português)** + **Ícone oficial multi-resolução embutido (`ZefirWpf/Assets/Zefir.ico`)** + **`InstallationService.cs`** (instalação per-user em `%LOCALAPPDATA%\Programs\Zefir`, atalhos `.lnk` nativos via COM `IShellLinkW` no Menu Iniciar/Área de Trabalho, registro oficial no Painel de Controle / Aplicativos Instalados com `--uninstall` / `--uninstall --quiet`, card "Instalação no Windows" nos Ajustes e sincronização automática de versão após Auto-Update).
 
 ## 5. Sessão Atual (2026-12-16)
-- Release **`v3.2.0`** publicada com visual Windows 11 Fluent Grafite dinâmico pela cor do Windows, 3 accordions retráteis na aba Turbo, zero emojis coloridos na navegação, `dotnet test` rodando automaticamente no GitHub Actions antes do build nativo do `Zefir.exe` e revisão estática completa.
+- Release final **`v3.3.0`** concluída: Zefir completo, modular, visual Windows 11 Fluent adaptado à cor do SO, testado automaticamente por xUnit no CI e distribuído tanto como instalador oficial **`Zefir-Setup.exe`** (Menu Iniciar + Área de Trabalho + Painel de Controle) quanto **`Zefir.exe`** portátil!

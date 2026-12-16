@@ -292,4 +292,28 @@ public class SettingsAndGameModeTests
         var brightPalette = WindowsThemeService.BuildPalette(brightAccent, transparentGlass: true);
         Assert.True(brightPalette.AccentOnFill.R < 40 && brightPalette.AccentOnFill.G < 40);
     }
+
+    [Fact]
+    public void InstallationService_BuildUninstallEntryValues_ProducesValidControlPanelMetadata()
+    {
+        string fakeExe = @"C:\Users\Player\AppData\Local\Programs\Zefir\Zefir.exe";
+        var vals = InstallationService.BuildUninstallEntryValues(
+            fakeExe,
+            version: "3.3.0",
+            exeSizeBytes: 64L * 1024 * 1024,
+            installDateLocal: new DateTime(2026, 12, 16));
+
+        Assert.Equal("Zefir", vals["DisplayName"]);
+        Assert.Equal("3.3.0", vals["DisplayVersion"]);
+        Assert.Equal($"{fakeExe},0", vals["DisplayIcon"]);
+        Assert.Equal($"\"{fakeExe}\" --uninstall", vals["UninstallString"]);
+        Assert.Equal($"\"{fakeExe}\" --uninstall --quiet", vals["QuietUninstallString"]);
+        Assert.Equal("20261216", vals["InstallDate"]);
+        Assert.Equal(65536, vals["EstimatedSize"]);
+        Assert.Equal(1, vals["NoModify"]);
+        Assert.Equal(1, vals["NoRepair"]);
+
+        Assert.True(InstallationService.IsPathInsideDir(fakeExe, @"C:\Users\Player\AppData\Local\Programs\Zefir"));
+        Assert.False(InstallationService.IsPathInsideDir(@"C:\Users\Player\Downloads\Zefir.exe", @"C:\Users\Player\AppData\Local\Programs\Zefir"));
+    }
 }

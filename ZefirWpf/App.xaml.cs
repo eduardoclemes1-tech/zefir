@@ -4,12 +4,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using Zefir.Services;
 
 namespace Zefir;
 
 public partial class App : System.Windows.Application
 {
-    public const string AppVersion = "3.2.0";
+    public const string AppVersion = "3.3.0";
     private const string MutexName = "Zefir_SingleInstance_Mutex_v1";
     private const string ShowEventName = "Zefir_ShowWindow_Event_v1";
     private static readonly object LogLock = new();
@@ -23,11 +24,22 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        bool isElevationHandoff = e.Args.Any(a =>
-            a.Equals("--elevate", StringComparison.OrdinalIgnoreCase));
+        // Fluxo oficial de desinstalação chamado pelo Painel de Controle / Aplicativos Instalados do Windows
+        if (e.Args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase)))
+        {
+            bool quiet = e.Args.Any(a => a.Equals("--quiet", StringComparison.OrdinalIgnoreCase) ||
+                                         a.Equals("/S", StringComparison.OrdinalIgnoreCase));
+            HandleUninstallArgs(quiet);
+            Shutdown(0);
+            return;
+        }
+
+        bool isHandoff = e.Args.Any(a =>
+            a.Equals("--elevate", StringComparison.OrdinalIgnoreCase) ||
+            a.Equals("--install-handoff", StringComparison.OrdinalIgnoreCase));
 
         bool createdNew = false;
-        int attempts = isElevationHandoff ? 25 : 1; // Aguarda até ~3,75s a instância antiga liberar o Mutex ao elevar para Admin
+        int attempts = isHandoff ? 25 : 1; // Aguarda até ~3,75s a instância antiga liberar o Mutex ao elevar ou instalar
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             _singleInstanceMutex = new Mutex(true, MutexName, out createdNew);
@@ -51,6 +63,9 @@ public partial class App : System.Windows.Application
             Shutdown();
             return;
         }
+
+        // Mantém versão/tamanho sincronizados no Painel de Controle após Auto-Updates
+        _ = Task.Run(InstallationService.SyncInstalledVersionIfPresent);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -84,6 +99,46 @@ public partial class App : System.Windows.Application
         {
             LogError("OnStartup", ex);
             Shutdown(1);
+        }
+    }
+
+    private static void HandleUninstallArgs(bool quiet)
+    {
+        try
+        {
+            if (quiet)
+            {
+                InstallationService.UninstallClean(removeUserData: false, restoreWindowsTweaks: false);
+                return;
+            }
+
+            var confirm = System.Windows.MessageBox.Show(
+                "Deseja desinstalar o Zefir do Windows?\n\n" +
+                "Isso removerá o programa, os atalhos do Menu Iniciar e da Área de Trabalho, a inicialização automática e a entrada no Painel de Controle.",
+                "Desinstalar Zefir",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            var removeDataChoice = System.Windows.MessageBox.Show(
+                "Deseja apagar também suas configurações, perfis de jogos e logs salvos?",
+                "Desinstalar Zefir — Dados do Usuário",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            bool removeData = removeDataChoice == MessageBoxResult.Yes;
+            var (ok, msg) = InstallationService.UninstallClean(removeUserData: removeData, restoreWindowsTweaks: false);
+
+            System.Windows.MessageBox.Show(
+                ok ? "O Zefir foi desinstalado com sucesso do Windows." : msg,
+                "Zefir",
+                MessageBoxButton.OK,
+                ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            LogError("App.HandleUninstallArgs", ex);
         }
     }
 

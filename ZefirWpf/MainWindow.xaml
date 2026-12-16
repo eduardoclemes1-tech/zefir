@@ -1762,7 +1762,7 @@
                         </Button>
 
                         <TextBlock Grid.Column="1" Text="Ajustes" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v3.2.0" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v3.3.0" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.8" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 
@@ -2018,6 +2018,62 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Instalação no Windows (Menu Iniciar, Área de Trabalho & Painel de Controle) -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="11,9" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Instalação no Windows"
+                                                       Foreground="#F2F2F5"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.2"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="InstallModeBadgeText"
+                                                   Grid.Column="1"
+                                                   Text="Portátil"
+                                                   Foreground="#9A9AA6"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9.2"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <TextBlock x:Name="InstallStatusDetailText"
+                                               Text="Instale o Zefir no Menu Iniciar, Área de Trabalho e Painel de Controle (Programas e Recursos) sem precisar de Admin."
+                                               Foreground="#9A9AA6"
+                                               FontFamily="Segoe UI"
+                                               FontSize="9.4"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,8"/>
+                                    <UniformGrid Columns="2">
+                                        <Button x:Name="InstallWindowsBtn"
+                                                Content="Instalar no Windows"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Background="{DynamicResource AccentBrush}"
+                                                Foreground="{DynamicResource AccentOnFillBrush}"
+                                                BorderThickness="0"
+                                                Height="28"
+                                                FontSize="9.8"
+                                                FontWeight="SemiBold"
+                                                Margin="0,0,4,0"
+                                                Click="InstallWindowsBtn_Click"/>
+                                        <Button x:Name="UninstallWindowsBtn"
+                                                Content="Atalho Área Trab."
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Height="28"
+                                                FontSize="9.8"
+                                                Margin="4,0,0,0"
+                                                Click="UninstallOrShortcutBtn_Click"/>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
                             <!-- Backup / Exportar e Importar Configurações -->
                             <TextBlock Text="Backup das Configurações (jogos, perfis e atalhos)" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,5"/>
                             <UniformGrid Columns="2" Margin="0,0,0,14">
@@ -2048,7 +2104,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="StatusText" Text="Zefir v3.2.0" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="StatusText" Text="Zefir v3.3.0" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button Grid.Column="1" Content="Atualizações" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="CheckUpdatesBtn_Click"/>
                         <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" BorderThickness="0" Foreground="#9A9AA6" Click="QuitBtn_Click"/>
                     </Grid>

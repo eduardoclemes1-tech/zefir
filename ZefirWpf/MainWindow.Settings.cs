@@ -33,6 +33,7 @@ public partial class MainWindow
     {
         _settingsOpen = true;
         SyncAllControls();
+        UpdateInstallStatusUi();
         RenderHistoryList();
         MainView.Visibility = Visibility.Collapsed;
         SettingsView.Visibility = Visibility.Visible;
@@ -979,6 +980,136 @@ public partial class MainWindow
         RegisterAllHotkeys();
         StatusText.Text = $"Atalho salvo: {combo}";
         _osd.ShowNotification("\uE765", $"Atalho salvo: {combo}", null, OsdTone.Success);
+    }
+
+    // ==================== INSTALAÇÃO & DESINSTALAÇÃO NO WINDOWS ====================
+
+    private void UpdateInstallStatusUi()
+    {
+        var st = InstallationService.GetInstallStatus();
+        if (st.IsInstalled)
+        {
+            InstallModeBadgeText.Text = st.IsInnoSetup ? "Instalado (Setup)" : "Instalado";
+            InstallModeBadgeText.Foreground = EmeraldBrush;
+            InstallStatusDetailText.Text =
+                $"Registrado no Menu Iniciar e Painel de Controle ({st.InstallDir}).";
+
+            InstallWindowsBtn.Content = "Recriar Atalhos";
+            InstallWindowsBtn.Background = BadgeBgBrush;
+            InstallWindowsBtn.Foreground = PrimaryTextBrush;
+            InstallWindowsBtn.BorderThickness = new Thickness(1);
+
+            UninstallWindowsBtn.Content = "Desinstalar Zefir";
+            UninstallWindowsBtn.Foreground = AmberBrush;
+        }
+        else
+        {
+            InstallModeBadgeText.Text = "Modo Portátil";
+            InstallModeBadgeText.Foreground = MutedTextBrush;
+            InstallStatusDetailText.Text =
+                "Instale no Menu Iniciar, Área de Trabalho e Painel de Controle (Programas e Recursos) sem precisar de Admin.";
+
+            InstallWindowsBtn.Content = "Instalar no Windows";
+            InstallWindowsBtn.Background = CreateFrozenBrush(_theme.Accent);
+            InstallWindowsBtn.Foreground = AccentForegroundBrush();
+            InstallWindowsBtn.BorderThickness = new Thickness(0);
+
+            UninstallWindowsBtn.Content = st.HasDesktopShortcut ? "Atualizar Atalhos" : "Atalho Área Trab.";
+            UninstallWindowsBtn.Foreground = PrimaryTextBrush;
+        }
+    }
+
+    private async void InstallWindowsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var st = InstallationService.GetInstallStatus();
+        if (st.IsInstalled)
+        {
+            var (ok, msg) = InstallationService.CreateShortcuts(startMenu: true, desktop: true, exePathOverride: st.InstalledExePath);
+            UpdateInstallStatusUi();
+            _osd.ShowNotification(ok ? "\uE73E" : "\uE7BA", msg, null, ok ? OsdTone.Success : OsdTone.Warning);
+            return;
+        }
+
+        InstallWindowsBtn.IsEnabled = false;
+        try
+        {
+            var (ok, msg, shouldRelaunch, installedExe) = await Task.Run(() =>
+                InstallationService.InstallFromCurrentExecutable(createDesktopShortcut: true));
+
+            UpdateInstallStatusUi();
+            if (ok)
+            {
+                ActivityLogService.Record("Instalação", msg);
+                _osd.ShowNotification("\uE896", "Zefir instalado no Windows!", "Disponível no Menu Iniciar, Área de Trabalho e Painel de Controle", OsdTone.Success);
+
+                if (shouldRelaunch && System.IO.File.Exists(installedExe))
+                {
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installedExe, "--install-handoff")
+                        {
+                            UseShellExecute = true
+                        });
+                        QuitApplication();
+                    }
+                    catch { }
+                }
+            }
+            else
+            {
+                _osd.ShowNotification("\uE7BA", "Falha ao instalar", msg, OsdTone.Warning);
+            }
+        }
+        finally
+        {
+            InstallWindowsBtn.IsEnabled = true;
+        }
+    }
+
+    private void UninstallOrShortcutBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var st = InstallationService.GetInstallStatus();
+        if (!st.IsInstalled)
+        {
+            var (ok, msg) = InstallationService.CreateShortcuts(startMenu: true, desktop: true);
+            UpdateInstallStatusUi();
+            _osd.ShowNotification(ok ? "\uE73E" : "\uE7BA", msg, null, ok ? OsdTone.Success : OsdTone.Warning);
+            return;
+        }
+
+        if (st.IsInnoSetup && !string.IsNullOrEmpty(st.InnoUninstallerPath))
+        {
+            ShowCustomConfirmModal(
+                title: "Desinstalar o Zefir do Windows?",
+                badges: "Desinstalador oficial do Windows  •  Remoção limpa",
+                whatItDoes: "Abre o desinstalador oficial do Zefir para remover o programa, atalhos do Menu Iniciar/Área de Trabalho, inicialização automática e registro no Painel de Controle.",
+                benefits: "• Remoção 100% limpa sem deixar rastros no sistema.\n• Você poderá escolher se deseja manter ou apagar suas configurações salvas.",
+                drawbacks: "• O Zefir será encerrado imediatamente para permitir a remoção completa dos arquivos.",
+                confirmLabel: "Desinstalar agora",
+                onConfirmAsync: () =>
+                {
+                    if (InstallationService.LaunchInnoUninstaller(st.InnoUninstallerPath!))
+                    {
+                        QuitApplication();
+                    }
+                    return Task.CompletedTask;
+                });
+            return;
+        }
+
+        ShowCustomConfirmModal(
+            title: "Desinstalar o Zefir do Windows?",
+            badges: "Remoção 100% limpa  •  Sem rastros",
+            whatItDoes: "Remove o Zefir de %LOCALAPPDATA%\\Programs\\Zefir, exclui os atalhos do Menu Iniciar e da Área de Trabalho, desativa a inicialização automática, limpa a entrada no Painel de Controle e apaga configurações/logs salvos.",
+            benefits: "• Deixa o Windows exatamente como antes, sem arquivos órfãos nem chaves de registro sobrando.",
+            drawbacks: "• Seus perfis de jogos e atalhos salvos serão apagados (faça um Exportar .json antes se quiser guardar backup).",
+            confirmLabel: "Desinstalar limpo",
+            onConfirmAsync: () =>
+            {
+                InstallationService.UninstallClean(removeUserData: true, restoreWindowsTweaks: false);
+                QuitApplication();
+                return Task.CompletedTask;
+            });
     }
 
     // ==================== ATUALIZAÇÕES & SAÍDA ====================

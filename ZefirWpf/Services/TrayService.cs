@@ -164,11 +164,12 @@ public sealed class TrayService : IDisposable
         g.Clear(System.Drawing.Color.Transparent);
 
         float s = size / 32f;
+        var sysAccent = WindowsThemeService.GetWindowsAccentColor();
         var accentCol = gameModeActive
-            ? System.Drawing.Color.FromArgb(245, 16, 185, 129)  // Esmeralda Turbo
-            : System.Drawing.Color.FromArgb(230, 139, 92, 246); // Violeta Fluent
+            ? System.Drawing.Color.FromArgb(245, 16, 185, 129) // Esmeralda Turbo
+            : System.Drawing.Color.FromArgb(235, sysAccent.R, sysAccent.G, sysAccent.B);
 
-        using var bgBrush = new SolidBrush(System.Drawing.Color.FromArgb(245, 22, 20, 34));
+        using var bgBrush = new SolidBrush(System.Drawing.Color.FromArgb(245, 22, 22, 26));
         using var borderPen = new System.Drawing.Pen(accentCol, 1.8f * s);
         g.FillEllipse(bgBrush, 2 * s, 2 * s, size - 4 * s, size - 4 * s);
         g.DrawEllipse(borderPen, 2 * s, 2 * s, size - 4 * s, size - 4 * s);

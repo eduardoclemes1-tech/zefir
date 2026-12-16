@@ -2,6 +2,16 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [3.3.0] — 2026-12-16
+- **💿 Instalador Oficial do Windows (`Zefir-Setup.exe` — Inno Setup em Português):**
+  - Instalador per-user (`%LOCALAPPDATA%\Programs\Zefir`, sem precisar de Admin/UAC) gerado automaticamente pelo GitHub Actions junto com o `Zefir.exe` portátil.
+  - Cria atalho no **Menu Iniciar** e na **Área de Trabalho**, registra o Zefir oficialmente no **Painel de Controle (Programas e Recursos)** e em **Configurações → Aplicativos Instalados** do Windows 10/11, e oferece **desinstalação 100% limpa** (com opção para remover ou preservar suas configurações em `%APPDATA%\Zefir`).
+- **🎨 Ícone Oficial Embutido (`ZefirWpf/Assets/Zefir.ico`):**
+  - Ícone multi-resolução (16px a 256px) em estilo Windows 11 Fluent embutido no `Zefir.exe` e no `Zefir-Setup.exe` (visível na Área de Trabalho, Menu Iniciar, Barra de Tarefas, Explorador e Painel de Controle), além do ícone da bandeja acompanhando a cor de destaque do Windows.
+- **🧩 Instalação & Desinstalação Nativa nos Ajustes (`InstallationService`):**
+  - Novo card **Instalação no Windows** na tela de Ajustes: quem baixar o `Zefir.exe` portátil pode instalar no Menu Iniciar, Área de Trabalho e Painel de Controle em 1 clique (criando atalhos `.lnk` nativos via COM `IShellLinkW` e entrada oficial `Uninstall` com `--uninstall` / `--uninstall --quiet`), recriar atalhos ou desinstalar limpo direto pelo app.
+  - Sincronização automática de `DisplayVersion` e `EstimatedSize` no Painel de Controle após cada Auto-Update.
+
 ## [3.2.0] — 2026-12-16
 - **✨ Novo Visual Windows 11 Fluent Grafite (100% Adaptado à Cor do Sistema Operacional):**
   - **Sincronização total com a cor do Windows em tempo real (`WindowsThemeService`):** lê automaticamente a cor de destaque do Windows (`AccentColor` / fallback `ColorizationColor`), gera toda a paleta de acentos (`Accent`, `AccentHover`, `AccentSoft`, `AccentBorder`, `AccentText`) e calcula automaticamente o contraste de texto (`AccentOnFill` branco ou grafite escuro por luminância) — se você trocar a cor nas Configurações do Windows, o Zefir acompanha na hora sem reiniciar!
