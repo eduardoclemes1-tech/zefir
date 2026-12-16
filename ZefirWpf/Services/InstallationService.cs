@@ -335,7 +335,7 @@ public static class InstallationService
             // 2. Restaura tweaks do Windows se solicitado
             if (restoreWindowsTweaks)
             {
-                try { TweaksService.RestoreDefaults(); } catch { }
+                try { TweaksService.RestoreAllDefaults(); } catch { }
             }
 
             // 3. Remove autostart do Windows
