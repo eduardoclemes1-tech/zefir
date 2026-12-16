@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco DWM (`ACCENT_ENABLE_BLURBEHIND = 3` compatível com 144Hz–240Hz), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases (com cache-buster).
-- **Versão atual:** `v3.3.1`
+- **Versão atual:** `v3.3.2`
 - **Documentação organizada:** `README.md` (vitrine), `GUIA_COMPLETO.md` (manual prático + FAQ), `docs/ARQUITETURA_E_SEGURANCA.md` (arquitetura técnica, APIs e segurança) e `CHANGELOG.md` (histórico).
 
 ## 2. Arquitetura (`ZefirWpf/`)
@@ -85,6 +85,7 @@
 - **`v3.2.0`** (2026-12-16): **Novo visual Windows 11 Fluent Grafite 100% dinâmico pela cor do SO** (`WindowsThemeService.BuildPalette` com `AccentColor`/`ColorizationColor` + contraste automático `AccentOnFill` em tempo real, zero roxo hardcoded), ícones vetoriais `Segoe MDL2 Assets` + abas com indicador underline, **3 Cards Retráteis (Accordion)** com status ao vivo na aba `Turbo` (Auto-Stretch, Áudio Automático, Auto-Vibrance), OSD grafite refinado e **`dotnet test` xUnit ativado no `.github/workflows/build-windows.yml`**.
 - **`v3.3.0`** (2026-12-16): **Instalador Oficial do Windows (`Zefir-Setup.exe` via Inno Setup em Português)** + **Ícone oficial multi-resolução embutido (`ZefirWpf/Assets/Zefir.ico`)** + **`InstallationService.cs`** (instalação per-user em `%LOCALAPPDATA%\Programs\Zefir`, atalhos `.lnk` nativos via COM `IShellLinkW` no Menu Iniciar/Área de Trabalho, registro oficial no Painel de Controle / Aplicativos Instalados com `--uninstall` / `--uninstall --quiet`, card "Instalação no Windows" nos Ajustes e sincronização automática de versão após Auto-Update).
 - **`v3.3.1`** (2026-12-16): **Troca Automática de Áudio explícita como Opcional + Anti-Conflito Automático com o Mixers (`EcosystemSyncService.IsMixersHandlingAutoAudio`)** — quando o **Mixers** estiver rodando com troca automática ativada (`%APPDATA%\Mixers\settings.json`), o Zefir cede o controle automaticamente com banner informativo e só assume como fallback se o Mixers for fechado ou tiver a opção desativada.
+- **`v3.3.2`** (2026-12-16): Card **Troca Automática de Áudio (Opcional)** movido da aba `Turbo` exclusivamente para **Ajustes (`SettingsView`)** para zero poluição visual na aba principal.
 
 ## 5. Sessão Atual (2026-12-16)
-- Release **`v3.3.1`** publicada: Troca Automática de Áudio mantida como opcional no Zefir com arbitragem automática anti-conflito caso o Mixers (`v3.1.0+`) esteja gerenciando a troca de saída!
+- Release **`v3.3.2`** publicada: aba `Turbo` limpa (somente `Auto-Stretch` e `Auto-Vibrance`), com a Troca Automática de Áudio disponível opcionalmente apenas em **Ajustes** e com anti-conflito automático quando o **Mixers** estiver ativo.

@@ -1,9 +1,9 @@
 ; Script oficial do instalador do Zefir (Inno Setup 6+)
 ; Compilado automaticamente pelo GitHub Actions em windows-latest:
-;   ISCC.exe /DMyAppVersion=3.3.1 installer\ZefirSetup.iss
+;   ISCC.exe /DMyAppVersion=3.3.2 installer\ZefirSetup.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "3.3.1"
+  #define MyAppVersion "3.3.2"
 #endif
 
 [Setup]

@@ -498,219 +498,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Accordion 2: Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional) -->
-                                <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,0,8">
-                                    <StackPanel>
-                                        <Button x:Name="AudioAccordionBtn" Style="{StaticResource AccordionHeaderButtonStyle}" Click="AudioAccordionBtn_Click">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="&#xE7F6;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                    <TextBlock Text="Troca Automática de Áudio (Opcional)"
-                                                               Foreground="#F2F2F5"
-                                                               FontFamily="Segoe UI"
-                                                               FontSize="11.2"
-                                                               FontWeight="SemiBold"/>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,1.5,0,0">
-                                                        <Ellipse x:Name="AudioAccordionDot" Width="6" Height="6" Fill="#6E6E7A" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                                        <TextBlock x:Name="AudioAccordionStatusText"
-                                                                   Text="Opcional · Inativo"
-                                                                   Foreground="#9A9AA6"
-                                                                   FontFamily="Segoe UI"
-                                                                   FontSize="9.5"
-                                                                   TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                                <TextBlock x:Name="AudioAccordionChevron" Grid.Column="2" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#9A9AA6" VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Button>
-
-                                        <Border x:Name="AudioAccordionBody" Visibility="Collapsed" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="11,9,11,10">
-                                            <StackPanel>
-                                                <Border x:Name="MixersAudioDeferBanner"
-                                                        Visibility="Collapsed"
-                                                        Background="{DynamicResource AccentSoftBrush}"
-                                                        BorderBrush="{DynamicResource AccentBorderBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="7"
-                                                        Padding="8,6"
-                                                        Margin="0,0,0,7">
-                                                    <TextBlock x:Name="MixersAudioDeferText"
-                                                               Text="Mixers ativo com Troca Automática — o Zefir cedeu o controle automaticamente para evitar conflitos."
-                                                               Foreground="#F2F2F5"
-                                                               FontFamily="Segoe UI"
-                                                               FontSize="9.1"
-                                                               TextWrapping="Wrap"/>
-                                                </Border>
-                                                <Grid Margin="0,0,0,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock x:Name="CurrentAudioDeviceText"
-                                                               Text="Saída atual: --"
-                                                               Foreground="#F2F2F5"
-                                                               FontFamily="Segoe UI"
-                                                               FontSize="9.8"
-                                                               FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               VerticalAlignment="Center"
-                                                               Margin="0,0,6,0"/>
-                                                    <Button x:Name="RefreshAudioDevicesBtn"
-                                                            Grid.Column="1"
-                                                            Style="{StaticResource PillButtonStyle}"
-                                                            Width="24" Height="22"
-                                                            Padding="0"
-                                                            Margin="0,0,4,0"
-                                                            ToolTip="Atualizar lista de dispositivos conectados"
-                                                            Click="RefreshAudioDevicesBtn_Click">
-                                                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="10"/>
-                                                    </Button>
-                                                    <Button x:Name="QuickAudioToggleBtn"
-                                                            Grid.Column="2"
-                                                            Content="Alternar agora"
-                                                            Style="{StaticResource PillButtonStyle}"
-                                                            FontSize="9.2"
-                                                            Padding="8,2"
-                                                            Click="QuickAudioToggleBtn_Click"/>
-                                                </Grid>
-
-                                                <CheckBox x:Name="AutoAudioSwitchCheck"
-                                                          Style="{StaticResource ModernCheckBoxStyle}"
-                                                          Content="Trocar ao abrir/fechar jogo"
-                                                          FontSize="10.6"
-                                                          Margin="0,0,0,5"
-                                                          Click="AutoAudioSwitchCheck_Click"/>
-
-                                                <CheckBox x:Name="AutoAudioDiscordCheck"
-                                                          Style="{StaticResource ModernCheckBoxStyle}"
-                                                          Content="Trocar ao entrar em call (Discord / Vesktop / TeamSpeak)"
-                                                          FontSize="10.4"
-                                                          Margin="0,0,0,5"
-                                                          Click="AutoAudioDiscordCheck_Click"/>
-
-                                                <CheckBox x:Name="AutoAudioOnlyRestoreCheck"
-                                                          Style="{StaticResource ModernCheckBoxStyle}"
-                                                          Content="Só voltar para a caixa se o Zefir tiver trocado"
-                                                          FontSize="10.1"
-                                                          Margin="0,0,0,8"
-                                                          ToolTip="Se você já estava usando o fone manualmente antes do jogo/call, o Zefir respeita sua escolha e não joga de volta para a caixa."
-                                                          Click="AutoAudioOnlyRestoreCheck_Click"/>
-
-                                                <Grid Margin="0,0,0,4">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="104"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Fone (Jogo/Call):" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
-                                                    <ComboBox x:Name="GameAudioDeviceCombo"
-                                                              Grid.Column="1"
-                                                              Style="{StaticResource DarkComboBoxStyle}"
-                                                              Height="25"
-                                                              DisplayMemberPath="DisplayLabel"
-                                                              SelectedValuePath="DeviceId"
-                                                              SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
-                                                </Grid>
-
-                                                <Grid Margin="0,0,0,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="104"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Caixa / Padrão:" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
-                                                    <ComboBox x:Name="DesktopAudioDeviceCombo"
-                                                              Grid.Column="1"
-                                                              Style="{StaticResource DarkComboBoxStyle}"
-                                                              Height="25"
-                                                              DisplayMemberPath="DisplayLabel"
-                                                              SelectedValuePath="DeviceId"
-                                                              SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
-                                                </Grid>
-
-                                                <Button x:Name="ToggleMicSwitchRowBtn"
-                                                        Content="Microfone automático (opcional)"
-                                                        Style="{StaticResource PillButtonStyle}"
-                                                        FontSize="9"
-                                                        Padding="8,3"
-                                                        HorizontalAlignment="Left"
-                                                        Click="ToggleMicSwitchRowBtn_Click"/>
-
-                                                <StackPanel x:Name="MicSwitchRow" Visibility="Collapsed" Margin="0,6,0,0">
-                                                    <Grid Margin="0,0,0,4">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="104"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="Mic (Jogo/Call):" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
-                                                        <ComboBox x:Name="GameMicDeviceCombo"
-                                                                  Grid.Column="1"
-                                                                  Style="{StaticResource DarkComboBoxStyle}"
-                                                                  Height="25"
-                                                                  DisplayMemberPath="DisplayLabel"
-                                                                  SelectedValuePath="DeviceId"
-                                                                  SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
-                                                    </Grid>
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="104"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="Mic Padrão:" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
-                                                        <ComboBox x:Name="DesktopMicDeviceCombo"
-                                                                  Grid.Column="1"
-                                                                  Style="{StaticResource DarkComboBoxStyle}"
-                                                                  Height="25"
-                                                                  DisplayMemberPath="DisplayLabel"
-                                                                  SelectedValuePath="DeviceId"
-                                                                  SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
-                                                    </Grid>
-                                                </StackPanel>
-
-                                                <TextBlock x:Name="AudioSwitchHintText"
-                                                           Visibility="Collapsed"
-                                                           Text="Conecte sua caixa de som ou outro dispositivo e clique em atualizar para configurar os dois."
-                                                           Foreground="#FBBF24"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="9"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,5,0,0"/>
-
-                                                <TextBlock x:Name="BluetoothMicWarningText"
-                                                           Visibility="Collapsed"
-                                                           Text="Microfone Bluetooth (Hands-Free) pode reduzir a qualidade do som do fone para modo chamada (mono). Prefira um microfone dedicado ou deixe 'Não alterar'."
-                                                           Foreground="#FBBF24"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="9"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,5,0,0"/>
-
-                                                <TextBlock x:Name="DiscordAudioStatusText"
-                                                           Visibility="Collapsed"
-                                                           Text="No Discord/TeamSpeak, deixe Saída/Entrada em 'Padrão'."
-                                                           Foreground="#8E8E9A"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="9"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,5,0,0"/>
-
-                                                <TextBlock x:Name="MixersAudioOptionalHintText"
-                                                           Text="Opcional no Zefir: se também usa o Mixers, prefira gerenciar a troca automática por lá (o Zefir pausa aqui automaticamente)."
-                                                           Foreground="#8E8E9A"
-                                                           FontFamily="Segoe UI"
-                                                           FontSize="8.8"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,6,0,0"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Accordion 3: Saturação de Cores / Auto-Vibrance (NVIDIA NVAPI / AMD ADL — 0% risco anti-ban) -->
+                                <!-- Accordion 2: Saturação de Cores / Auto-Vibrance (NVIDIA NVAPI / AMD ADL — 0% risco anti-ban) -->
                                 <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,0,9">
                                     <StackPanel>
                                         <Button x:Name="VibranceAccordionBtn" Style="{StaticResource AccordionHeaderButtonStyle}" Click="VibranceAccordionBtn_Click">
@@ -1785,12 +1573,12 @@
                         </Button>
 
                         <TextBlock Grid.Column="1" Text="Ajustes" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v3.3.1" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v3.3.2" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.8" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 
                 <Border x:Name="SettingsBodyBand" Grid.Row="1" Padding="16,12,16,10">
-                    <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <!-- Opacidade -->
                             <Grid Margin="0,0,0,12">
@@ -2041,6 +1829,218 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Troca Automática de Áudio (Opcional — somente nos Ajustes) -->
+                            <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <Button x:Name="AudioAccordionBtn" Style="{StaticResource AccordionHeaderButtonStyle}" Click="AudioAccordionBtn_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xE7F6;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="Troca Automática de Áudio (Opcional)"
+                                                           Foreground="#F2F2F5"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="11.2"
+                                                           FontWeight="SemiBold"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,1.5,0,0">
+                                                    <Ellipse x:Name="AudioAccordionDot" Width="6" Height="6" Fill="#6E6E7A" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                    <TextBlock x:Name="AudioAccordionStatusText"
+                                                               Text="Opcional · Inativo"
+                                                               Foreground="#9A9AA6"
+                                                               FontFamily="Segoe UI"
+                                                               FontSize="9.5"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock x:Name="AudioAccordionChevron" Grid.Column="2" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#9A9AA6" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+
+                                    <Border x:Name="AudioAccordionBody" Visibility="Collapsed" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="11,9,11,10">
+                                        <StackPanel>
+                                            <Border x:Name="MixersAudioDeferBanner"
+                                                    Visibility="Collapsed"
+                                                    Background="{DynamicResource AccentSoftBrush}"
+                                                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="7"
+                                                    Padding="8,6"
+                                                    Margin="0,0,0,7">
+                                                <TextBlock x:Name="MixersAudioDeferText"
+                                                           Text="Mixers ativo com Troca Automática — o Zefir cedeu o controle automaticamente para evitar conflitos."
+                                                           Foreground="#F2F2F5"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="9.1"
+                                                           TextWrapping="Wrap"/>
+                                            </Border>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="CurrentAudioDeviceText"
+                                                           Text="Saída atual: --"
+                                                           Foreground="#F2F2F5"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="9.8"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0"/>
+                                                <Button x:Name="RefreshAudioDevicesBtn"
+                                                        Grid.Column="1"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        Width="24" Height="22"
+                                                        Padding="0"
+                                                        Margin="0,0,4,0"
+                                                        ToolTip="Atualizar lista de dispositivos conectados"
+                                                        Click="RefreshAudioDevicesBtn_Click">
+                                                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="10"/>
+                                                </Button>
+                                                <Button x:Name="QuickAudioToggleBtn"
+                                                        Grid.Column="2"
+                                                        Content="Alternar agora"
+                                                        Style="{StaticResource PillButtonStyle}"
+                                                        FontSize="9.2"
+                                                        Padding="8,2"
+                                                        Click="QuickAudioToggleBtn_Click"/>
+                                            </Grid>
+
+                                            <CheckBox x:Name="AutoAudioSwitchCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Trocar ao abrir/fechar jogo"
+                                                      FontSize="10.6"
+                                                      Margin="0,0,0,5"
+                                                      Click="AutoAudioSwitchCheck_Click"/>
+
+                                            <CheckBox x:Name="AutoAudioDiscordCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Trocar ao entrar em call (Discord / Vesktop / TeamSpeak)"
+                                                      FontSize="10.4"
+                                                      Margin="0,0,0,5"
+                                                      Click="AutoAudioDiscordCheck_Click"/>
+
+                                            <CheckBox x:Name="AutoAudioOnlyRestoreCheck"
+                                                      Style="{StaticResource ModernCheckBoxStyle}"
+                                                      Content="Só voltar para a caixa se o Zefir tiver trocado"
+                                                      FontSize="10.1"
+                                                      Margin="0,0,0,8"
+                                                      ToolTip="Se você já estava usando o fone manualmente antes do jogo/call, o Zefir respeita sua escolha e não joga de volta para a caixa."
+                                                      Click="AutoAudioOnlyRestoreCheck_Click"/>
+
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="104"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Fone (Jogo/Call):" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
+                                                <ComboBox x:Name="GameAudioDeviceCombo"
+                                                          Grid.Column="1"
+                                                          Style="{StaticResource DarkComboBoxStyle}"
+                                                          Height="25"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectedValuePath="DeviceId"
+                                                          SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="104"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Caixa / Padrão:" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.4" VerticalAlignment="Center"/>
+                                                <ComboBox x:Name="DesktopAudioDeviceCombo"
+                                                          Grid.Column="1"
+                                                          Style="{StaticResource DarkComboBoxStyle}"
+                                                          Height="25"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectedValuePath="DeviceId"
+                                                          SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
+                                            </Grid>
+
+                                            <Button x:Name="ToggleMicSwitchRowBtn"
+                                                    Content="Microfone automático (opcional)"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9"
+                                                    Padding="8,3"
+                                                    HorizontalAlignment="Left"
+                                                    Click="ToggleMicSwitchRowBtn_Click"/>
+
+                                            <StackPanel x:Name="MicSwitchRow" Visibility="Collapsed" Margin="0,6,0,0">
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="104"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Mic (Jogo/Call):" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="GameMicDeviceCombo"
+                                                              Grid.Column="1"
+                                                              Style="{StaticResource DarkComboBoxStyle}"
+                                                              Height="25"
+                                                              DisplayMemberPath="DisplayLabel"
+                                                              SelectedValuePath="DeviceId"
+                                                              SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
+                                                </Grid>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="104"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Mic Padrão:" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="9.2" VerticalAlignment="Center"/>
+                                                    <ComboBox x:Name="DesktopMicDeviceCombo"
+                                                              Grid.Column="1"
+                                                              Style="{StaticResource DarkComboBoxStyle}"
+                                                              Height="25"
+                                                              DisplayMemberPath="DisplayLabel"
+                                                              SelectedValuePath="DeviceId"
+                                                              SelectionChanged="AudioDeviceCombo_SelectionChanged"/>
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <TextBlock x:Name="AudioSwitchHintText"
+                                                       Visibility="Collapsed"
+                                                       Text="Conecte sua caixa de som ou outro dispositivo e clique em atualizar para configurar os dois."
+                                                       Foreground="#FBBF24"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,5,0,0"/>
+
+                                            <TextBlock x:Name="BluetoothMicWarningText"
+                                                       Visibility="Collapsed"
+                                                       Text="Microfone Bluetooth (Hands-Free) pode reduzir a qualidade do som do fone para modo chamada (mono). Prefira um microfone dedicado ou deixe 'Não alterar'."
+                                                       Foreground="#FBBF24"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,5,0,0"/>
+
+                                            <TextBlock x:Name="DiscordAudioStatusText"
+                                                       Visibility="Collapsed"
+                                                       Text="No Discord/TeamSpeak, deixe Saída/Entrada em 'Padrão'."
+                                                       Foreground="#8E8E9A"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="9"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,5,0,0"/>
+
+                                            <TextBlock x:Name="MixersAudioOptionalHintText"
+                                                       Text="Opcional no Zefir: se também usa o Mixers, prefira gerenciar a troca automática por lá (o Zefir pausa aqui automaticamente)."
+                                                       Foreground="#8E8E9A"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="8.8"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
                             <!-- Instalação no Windows (Menu Iniciar, Área de Trabalho & Painel de Controle) -->
                             <Border Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="11,9" Margin="0,0,0,14">
                                 <StackPanel>
@@ -2127,7 +2127,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="StatusText" Text="Zefir v3.3.1" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="StatusText" Text="Zefir v3.3.2" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button Grid.Column="1" Content="Atualizações" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="CheckUpdatesBtn_Click"/>
                         <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" BorderThickness="0" Foreground="#9A9AA6" Click="QuitBtn_Click"/>
                     </Grid>

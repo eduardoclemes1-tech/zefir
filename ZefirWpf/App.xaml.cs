@@ -10,7 +10,7 @@ namespace Zefir;
 
 public partial class App : System.Windows.Application
 {
-    public const string AppVersion = "3.3.1";
+    public const string AppVersion = "3.3.2";
     private const string MutexName = "Zefir_SingleInstance_Mutex_v1";
     private const string ShowEventName = "Zefir_ShowWindow_Event_v1";
     private static readonly object LogLock = new();

@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [3.3.2] — 2026-12-16
+- **✨ Visual ainda mais limpo na aba `Turbo` (`MainWindow.xaml`):**
+  - Movido o card retrátil **Troca Automática de Áudio (Opcional)** da aba principal `Turbo` exclusivamente para a tela de **Ajustes (`SettingsView`)**, mantendo a tela principal focada em desempenho e vídeo (`Auto-Stretch` e `Auto-Vibrance`) e preservando toda a funcionalidade e o anti-conflito automático com o Mixers.
+
 ## [3.3.1] — 2026-12-16
 - **🎧 Troca Automática de Áudio Opcional + Anti-Conflito Automático com o Mixers (`EcosystemSyncService`):**
   - O card **Troca Automática de Áudio** agora é claramente marcado como **(Opcional)** para quem usa o **Mixers** como gerenciador principal de áudio.
