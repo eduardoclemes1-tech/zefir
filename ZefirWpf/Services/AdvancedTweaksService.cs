@@ -686,9 +686,9 @@ public static class AdvancedTweaksService
         p?.WaitForExit(4000);
     }
 
-    public static void EnableHighPrecisionTimer()
+    public static bool EnableHighPrecisionTimer()
     {
-        if (_timerBoostActive) return;
+        if (_timerBoostActive) return true;
         try
         {
             if (NtQueryTimerResolution(out _, out uint maxRes, out _) == 0)
@@ -702,6 +702,7 @@ public static class AdvancedTweaksService
             }
         }
         catch { }
+        return _timerBoostActive;
     }
 
     public static void DisableHighPrecisionTimer()
