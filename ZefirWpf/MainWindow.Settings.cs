@@ -59,59 +59,90 @@ public partial class MainWindow
 
     private void TransparentGlassCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.TransparentGlass = TransparentGlassCheck.IsChecked == true;
+        bool on = TransparentGlassCheck.IsChecked == true;
+        _settings.Settings.TransparentGlass = on;
         _theme = WindowsThemeService.BuildPalette(
             WindowsThemeService.GetWindowsAccentColor(),
             _settings.Settings.TransparentGlass);
         ApplyTheme();
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE790", on ? "Modo Vidro Transparente ATIVADO" : "Modo Opaco ATIVADO", null, OsdTone.Accent);
     }
 
     private void ProtectRecentCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.ProtectRecentTemp24h = ProtectRecentCheck.IsChecked == true;
+        bool on = ProtectRecentCheck.IsChecked == true;
+        _settings.Settings.ProtectRecentTemp24h = on;
         _settings.SaveSettings();
         _ = RefreshScanAsync();
+        _osd.ShowNotification("\uE83D", on ? "Proteção 24h em %TEMP% ATIVADA" : "Proteção 24h em %TEMP% DESATIVADA", null, on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void AnimationsCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.Animations = AnimationsCheck.IsChecked == true;
+        bool on = AnimationsCheck.IsChecked == true;
+        _settings.Settings.Animations = on;
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE790", on ? "Animações suaves ATIVADAS" : "Animações suaves DESATIVADAS", null, OsdTone.Accent);
     }
 
     private void ShowInTaskbarCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.ShowInTaskbar = ShowInTaskbarCheck.IsChecked == true;
-        ShowInTaskbar = _settings.Settings.ShowInTaskbar;
+        bool on = ShowInTaskbarCheck.IsChecked == true;
+        _settings.Settings.ShowInTaskbar = on;
+        ShowInTaskbar = on;
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE737", on ? "Fixado na Barra de Tarefas" : "Removido da Barra de Tarefas", "Continua acessível na bandeja do relógio", OsdTone.Accent);
+    }
+
+    private void ShowOsdNotificationsCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = ShowOsdNotificationsCheck.IsChecked == true;
+        _settings.Settings.ShowOsdNotifications = on;
+        _osd.NotificationsEnabled = on;
+        _settings.SaveSettings();
+        if (on)
+        {
+            _osd.ShowNotification("\uEA8F", "Notificações flutuantes ATIVADAS", "Você será avisado em trocas de resolução, áudio e serviços", OsdTone.Success);
+        }
     }
 
     private void AutostartCheck_Click(object sender, RoutedEventArgs e)
     {
         WindowsThemeService.SetAutostart(AutostartCheck.IsChecked == true);
-        AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
+        bool enabled = WindowsThemeService.IsAutostartEnabled();
+        AutostartCheck.IsChecked = enabled;
+        _osd.ShowNotification("\uE7E8", enabled ? "Iniciar com o Windows ATIVADO" : "Iniciar com o Windows DESATIVADO", enabled ? "Zefir iniciará minimizado na bandeja" : null, enabled ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void ToggleAutostartFromTray()
     {
         WindowsThemeService.SetAutostart(!WindowsThemeService.IsAutostartEnabled());
-        AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
+        bool enabled = WindowsThemeService.IsAutostartEnabled();
+        AutostartCheck.IsChecked = enabled;
+        _osd.ShowNotification("\uE7E8", enabled ? "Iniciar com o Windows ATIVADO" : "Iniciar com o Windows DESATIVADO", null, enabled ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void PinWindowCheck_Click(object sender, RoutedEventArgs e)
-        => _pinnedWindow = PinWindowCheck.IsChecked == true;
+    {
+        _pinnedWindow = PinWindowCheck.IsChecked == true;
+        _osd.ShowNotification("\uE718", _pinnedWindow ? "Painel fixado na tela" : "Painel liberado (oculta ao clicar fora)", null, OsdTone.Accent);
+    }
 
     private void AutoGameDetectCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.AutoGameModeDetect = AutoGameDetectCheck.IsChecked == true;
+        bool on = AutoGameDetectCheck.IsChecked == true;
+        _settings.Settings.AutoGameModeDetect = on;
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE7FC", on ? "Detecção automática de jogos ATIVADA" : "Detecção automática de jogos DESATIVADA", on ? "Modo Game ativa sozinho ao abrir seus jogos" : "Modo Game só será ativado manualmente", on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void DetectFullscreenGamesCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.DetectFullscreenGamesAutomatically = DetectFullscreenGamesCheck.IsChecked == true;
+        bool on = DetectFullscreenGamesCheck.IsChecked == true;
+        _settings.Settings.DetectFullscreenGamesAutomatically = on;
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE740", on ? "Detecção D3D Tela Cheia ATIVADA" : "Detecção D3D Tela Cheia DESATIVADA", null, on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void AddWatchedGameBtn_Click(object sender, RoutedEventArgs e)
@@ -473,8 +504,10 @@ public partial class MainWindow
 
     private void CloseBloatCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.GameModeCloseBloatApps = CloseBloatCheck.IsChecked == true;
+        bool on = CloseBloatCheck.IsChecked == true;
+        _settings.Settings.GameModeCloseBloatApps = on;
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE7FC", on ? "Fechar apps de fundo ATIVADO" : "Fechar apps de fundo DESATIVADO", "Aplicado ao iniciar o Modo Game", on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void EcoQosBloatCheck_Click(object sender, RoutedEventArgs e)
@@ -485,6 +518,7 @@ public partial class MainWindow
             _settings.Settings.GameModeEcoQosBloat = false;
             _settings.SaveSettings();
             EcoQosService.RestoreAllEcoQos();
+            _osd.ShowNotification("\uE7FC", "Modo Eficiência (EcoQoS) DESATIVADO", "Todos os apps de fundo restaurados", OsdTone.Warning);
             return;
         }
 
@@ -502,19 +536,21 @@ public partial class MainWindow
                 _settings.SaveSettings();
                 EcoQosBloatCheck.IsChecked = true;
                 ActivityLogService.Record("Modo Game", "Modo Eficiência (EcoQoS) ativado para apps de fundo");
-                _osd.ShowMessage("\uE73E", "EcoQoS ativado para o Modo Game");
+                _osd.ShowNotification("\uE73E", "Modo Eficiência (EcoQoS) ATIVADO", "Apps de fundo irão para E-Cores no Modo Game", OsdTone.Success);
                 return Task.CompletedTask;
             });
     }
 
     private void KeepDisplayAwakeCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.GameModeKeepDisplayAwake = KeepDisplayAwakeCheck.IsChecked == true;
+        bool on = KeepDisplayAwakeCheck.IsChecked == true;
+        _settings.Settings.GameModeKeepDisplayAwake = on;
         _settings.SaveSettings();
-        if (!_settings.Settings.GameModeKeepDisplayAwake)
+        if (!on)
         {
             EcoQosService.SetKeepDisplayAwake(false);
         }
+        _osd.ShowNotification("\uE7F4", on ? "Manter tela acordada ATIVADO" : "Manter tela acordada DESATIVADO", on ? "Monitor não suspende durante partidas" : null, on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void IsolateECoresCheck_Click(object sender, RoutedEventArgs e)
@@ -525,6 +561,7 @@ public partial class MainWindow
             _settings.Settings.GameModeIsolateECores = false;
             _settings.SaveSettings();
             CpuTopologyService.RestoreAllAffinities();
+            _osd.ShowNotification("\uE950", "Isolamento de E-Cores DESATIVADO", "Afinidades de CPU restauradas", OsdTone.Warning);
             return;
         }
 
@@ -545,19 +582,21 @@ public partial class MainWindow
                 _settings.SaveSettings();
                 IsolateECoresCheck.IsChecked = true;
                 ActivityLogService.Record("Modo Game", $"Isolamento de E-Cores/CCD ativado ({topo.SummaryLabel})");
-                _osd.ShowMessage("\uE73E", "Isolamento de E-Cores ativado!");
+                _osd.ShowNotification("\uE950", "Isolamento de E-Cores ATIVADO", topo.SummaryLabel, OsdTone.Success);
                 return Task.CompletedTask;
             });
     }
 
     private void ForensicBlackBoxCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.EnableForensicBlackBox = ForensicBlackBoxCheck.IsChecked == true;
+        bool on = ForensicBlackBoxCheck.IsChecked == true;
+        _settings.Settings.EnableForensicBlackBox = on;
         _settings.SaveSettings();
-        if (!_settings.Settings.EnableForensicBlackBox)
+        if (!on)
         {
             _forensics.StopSession(saveReport: false);
         }
+        _osd.ShowNotification("\uE9D9", on ? "Caixa-Preta Forense ATIVADA" : "Caixa-Preta Forense DESATIVADA", on ? "Gera relatório pós-partida de CPU, RAM e rede" : null, on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private async void CheckWingetBtn_Click(object sender, RoutedEventArgs e)
@@ -668,6 +707,7 @@ public partial class MainWindow
             _settings.SaveSettings();
             EcosystemSyncService.NotifyMixersGameMode(false, null, _settings.Settings.MixersDuckPercent);
             StatusText.Text = "Sincronização com Mixers desativada";
+            _osd.ShowNotification("\uE767", "Sincronização Zefir ↔ Mixers DESATIVADA", null, OsdTone.Warning);
             return;
         }
 
@@ -686,6 +726,7 @@ public partial class MainWindow
                 SyncMixersCheck.IsChecked = true;
                 StatusText.Text = "Sincronização Zefir ↔ Mixers ativada";
                 ActivityLogService.Record("Ecossistema", "Sincronização com Mixers ativada");
+                _osd.ShowNotification("\uE7F6", "Sincronização Zefir ↔ Mixers ATIVADA", $"Mídia de fundo em {_settings.Settings.MixersDuckPercent}% durante jogos", OsdTone.Audio);
                 return Task.CompletedTask;
             });
     }
@@ -707,6 +748,7 @@ public partial class MainWindow
         {
             _settings.Settings.SyncWithAfterburner = false;
             _settings.SaveSettings();
+            _osd.ShowNotification("\uE950", "Sincronização Afterburner DESATIVADA", null, OsdTone.Warning);
             return;
         }
 
@@ -724,6 +766,7 @@ public partial class MainWindow
                 _settings.SaveSettings();
                 SyncAfterburnerCheck.IsChecked = true;
                 ActivityLogService.Record("Ecossistema", $"MSI Afterburner sincronizado (Jogo P{_settings.Settings.AfterburnerGameProfile} / Desktop P{_settings.Settings.AfterburnerIdleProfile})");
+                _osd.ShowNotification("\uE950", "MSI Afterburner sincronizado", $"Jogo: Perfil {_settings.Settings.AfterburnerGameProfile} • Desktop: Perfil {_settings.Settings.AfterburnerIdleProfile}", OsdTone.Success);
                 return Task.CompletedTask;
             });
     }
@@ -744,11 +787,13 @@ public partial class MainWindow
 
     private void SyncFanControlCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.SyncWithFanControl = SyncFanControlCheck.IsChecked == true;
+        bool on = SyncFanControlCheck.IsChecked == true;
+        _settings.Settings.SyncWithFanControl = on;
         _settings.SaveSettings();
-        StatusText.Text = _settings.Settings.SyncWithFanControl
+        StatusText.Text = on
             ? "Sincronização com FanControl ativada"
             : "Sincronização com FanControl desativada";
+        _osd.ShowNotification("\uE950", on ? "Sincronização FanControl ATIVADA" : "Sincronização FanControl DESATIVADA", null, on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void SaveFanControlBtn_Click(object sender, RoutedEventArgs e)
@@ -757,12 +802,15 @@ public partial class MainWindow
         _settings.Settings.FanControlIdleConfig = FanControlIdleInput.Text.Trim();
         _settings.SaveSettings();
         StatusText.Text = "Configs do FanControl salvas";
+        _osd.ShowNotification("\uE73E", "Configs do FanControl salvas", null, OsdTone.Success);
     }
 
     private void BoostPriorityCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.GameModeBoostPriority = BoostPriorityCheck.IsChecked == true;
+        bool on = BoostPriorityCheck.IsChecked == true;
+        _settings.Settings.GameModeBoostPriority = on;
         _settings.SaveSettings();
+        _osd.ShowNotification("\uE7FC", on ? "Boost de Prioridade ATIVADO" : "Boost de Prioridade DESATIVADO", "Jogos com anti-cheat de kernel continuam blindados", on ? OsdTone.Success : OsdTone.Warning);
     }
 
     private void ThresholdBtn_Click(object sender, RoutedEventArgs e)
@@ -928,6 +976,7 @@ public partial class MainWindow
         _settings.SaveSettings();
         RegisterAllHotkeys();
         StatusText.Text = $"Atalho salvo: {combo}";
+        _osd.ShowNotification("\uE765", $"Atalho salvo: {combo}", null, OsdTone.Success);
     }
 
     // ==================== ATUALIZAÇÕES & SAÍDA ====================

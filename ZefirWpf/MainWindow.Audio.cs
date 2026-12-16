@@ -70,8 +70,14 @@ public partial class MainWindow
 
     private void AutoAudioOnlyRestoreCheck_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Settings.AutoAudioOnlyRestoreIfSwitched = AutoAudioOnlyRestoreCheck.IsChecked == true;
+        bool on = AutoAudioOnlyRestoreCheck.IsChecked == true;
+        _settings.Settings.AutoAudioOnlyRestoreIfSwitched = on;
         _settings.SaveSettings();
+        _osd.ShowNotification(
+            "\uE7F6",
+            on ? "Restauração inteligente ATIVADA" : "Restauração automática sempre ativa",
+            on ? "Só volta para a caixa se o Zefir tiver trocado" : "Sempre volta para a caixa ao encerrar jogo/call",
+            on ? OsdTone.Audio : OsdTone.Warning);
     }
 
     private string? FindRunningGameForAudio(HashSet<string> runningProcs, string? detectedGame)
@@ -206,7 +212,7 @@ public partial class MainWindow
         if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
         {
             var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
-            string? audioGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame());
+            string? audioGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame(runningProcs));
             if (!string.IsNullOrEmpty(audioGame))
             {
                 bool alreadyOnHeadset = AudioSwitchService.IsDeviceCurrentlyDefault(
@@ -220,19 +226,24 @@ public partial class MainWindow
                     _autoAudioRestorable = !alreadyOnHeadset || !_settings.Settings.AutoAudioOnlyRestoreIfSwitched;
                     RefreshAudioDevicesUi();
                     ActivityLogService.Record("Áudio Auto", $"Ativado ({appliedName})");
-                    _osd.ShowMessage("\uE7F6", $"Áudio de jogo ativo: {appliedName}");
+                    _osd.ShowNotification("\uE7F6", $"Áudio automático (Jogos) ATIVADO", $"Fone ativo agora: {appliedName}", OsdTone.Audio);
                     return;
                 }
-                _osd.ShowMessage("\uE7BA", msg);
+                _osd.ShowNotification("\uE7BA", "Falha ao trocar áudio", msg, OsdTone.Warning);
                 return;
             }
+            _osd.ShowNotification("\uE7F6", "Áudio automático (Jogos) ATIVADO", $"Trocará para {_settings.Settings.GameAudioDeviceName} ao abrir jogos", OsdTone.Audio);
         }
-        else if (!_settings.Settings.AutoAudioSwitchEnabled &&
-                 _autoAudioSwitchedReason != null &&
-                 _autoAudioSwitchedReason != DiscordCallTriggerKey)
+        else
         {
-            _autoAudioSwitchedReason = null;
-            _autoAudioRestorable = false;
+            if (!_settings.Settings.AutoAudioSwitchEnabled &&
+                _autoAudioSwitchedReason != null &&
+                _autoAudioSwitchedReason != DiscordCallTriggerKey)
+            {
+                _autoAudioSwitchedReason = null;
+                _autoAudioRestorable = false;
+            }
+            _osd.ShowNotification("\uE767", "Áudio automático (Jogos) DESATIVADO", "O Zefir não trocará o áudio ao abrir jogos", OsdTone.Warning);
         }
     }
 
@@ -253,6 +264,7 @@ public partial class MainWindow
             }
             _settings.SaveSettings();
             UpdateDiscordAudioStatusUi();
+            _osd.ShowNotification("\uE767", "Áudio automático em Calls DESATIVADO", "Discord / Vesktop / TeamSpeak não trocarão o áudio", OsdTone.Warning);
             return;
         }
 
@@ -276,11 +288,14 @@ public partial class MainWindow
                 string voiceLabel = string.IsNullOrWhiteSpace(appLabel) ? "Discord" : appLabel;
                 RefreshAudioDevicesUi();
                 ActivityLogService.Record("Áudio Auto", $"{voiceLabel} Call: {appliedName}");
-                _osd.ShowMessage("\uE7F6", $"Call no {voiceLabel} — fone: {appliedName}");
+                _osd.ShowNotification("\uE7F6", $"Call no {voiceLabel} — Fone ativado", $"Saída: {appliedName}", OsdTone.Audio);
                 return;
             }
-            _osd.ShowMessage("\uE7BA", msg);
+            _osd.ShowNotification("\uE7BA", "Falha ao trocar áudio", msg, OsdTone.Warning);
+            return;
         }
+
+        _osd.ShowNotification("\uE7F6", "Áudio automático em Calls ATIVADO", "Monitorando Discord / Vesktop / TeamSpeak", OsdTone.Audio);
     }
 
     private void AudioDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -372,7 +387,7 @@ public partial class MainWindow
 
         var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
         string? activeGame = s.AutoAudioSwitchEnabled
-            ? FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame())
+            ? FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame(runningProcs))
             : null;
         string? activeTrigger = !string.IsNullOrEmpty(activeGame)
             ? activeGame
@@ -394,7 +409,11 @@ public partial class MainWindow
 
         RefreshAudioDevicesUi();
         ActivityLogService.Record("Áudio", $"Alternado para {appliedName}");
-        _osd.ShowMessage(goingToGame ? "\uE7F6" : "\uE767", $"Áudio: {appliedName}");
+        _osd.ShowNotification(
+            goingToGame ? "\uE7F6" : "\uE767",
+            goingToGame ? "Áudio → Fone (Jogo/Call)" : "Áudio → Caixa / Padrão",
+            appliedName,
+            OsdTone.Audio);
     }
 
 }

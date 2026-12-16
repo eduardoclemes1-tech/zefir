@@ -49,8 +49,8 @@ public static class CpuTopologyService
 
     private static readonly HashSet<string> NeverIsolateProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "obs64", "obs32", "Discord", "DiscordPTB", "DiscordCanary",
-        "TeamSpeak", "ts3client_win64", "Mixers", "Zefir", "RTSS", "MSIAfterburner"
+        "obs64", "obs32", "Discord", "DiscordPTB", "DiscordCanary", "Vesktop", "ArmCord",
+        "TeamSpeak", "ts3client_win64", "ts3client_win32", "ts5client_win64", "Mixers", "Zefir", "RTSS", "MSIAfterburner"
     };
 
     private static CpuTopologyInfo? _cachedTopology;
@@ -164,52 +164,47 @@ public static class CpuTopologyService
         int selfPid = Environment.ProcessId;
         int isolated = 0;
 
-        foreach (var proc in Process.GetProcesses())
+        // Snapshot ultraleve via Win32 (evita alocar ~200 objetos System.Diagnostics.Process)
+        var procMap = SystemHealthService.GetRunningProcessMapFast();
+        foreach (var (pidUint, name) in procMap)
         {
+            int pid = (int)pidUint;
+            if (pid <= 4 || pid == selfPid) continue;
+
+            // Regra de ferro anti-ban: só age na lista branca explícita e jamais toca em jogos/sistema/stream
+            if (!whitelistBackgroundApps.Contains(name)) continue;
+            if (NeverIsolateProcesses.Contains(name) ||
+                SystemHealthService.IsProtectedProcess(name) ||
+                (watchedGames != null && watchedGames.Contains(name)))
+            {
+                continue;
+            }
+
+            IntPtr hProc = OpenProcess(ProcessSetInformation | ProcessQueryLimitedInfo, false, pid);
+            if (hProc == IntPtr.Zero) continue;
+
             try
             {
-                if (proc.Id <= 4 || proc.Id == selfPid || proc.SessionId == 0) continue;
-                string name = proc.ProcessName;
-
-                // Regra de ferro anti-ban: só age na lista branca explícita e jamais toca em jogos/sistema/stream
-                if (!whitelistBackgroundApps.Contains(name)) continue;
-                if (NeverIsolateProcesses.Contains(name) ||
-                    SystemHealthService.IsProtectedProcess(name) ||
-                    (watchedGames != null && watchedGames.Contains(name)))
+                if (GetProcessAffinityMask(hProc, out UIntPtr curMask, out UIntPtr sysMask))
                 {
-                    continue;
-                }
-
-                IntPtr hProc = OpenProcess(ProcessSetInformation | ProcessQueryLimitedInfo, false, proc.Id);
-                if (hProc == IntPtr.Zero) continue;
-
-                try
-                {
-                    if (GetProcessAffinityMask(hProc, out UIntPtr curMask, out UIntPtr sysMask))
+                    ulong target = topo.BackgroundCoreMask & sysMask.ToUInt64();
+                    if (target != 0 && curMask.ToUInt64() != target)
                     {
-                        ulong target = topo.BackgroundCoreMask & sysMask.ToUInt64();
-                        if (target != 0 && curMask.ToUInt64() != target)
+                        if (SetProcessAffinityMask(hProc, new UIntPtr(target)))
                         {
-                            if (SetProcessAffinityMask(hProc, new UIntPtr(target)))
+                            lock (Sync)
                             {
-                                lock (Sync)
-                                {
-                                    OriginalAffinities.TryAdd(proc.Id, curMask);
-                                }
-                                isolated++;
+                                OriginalAffinities.TryAdd(pid, curMask);
                             }
+                            isolated++;
                         }
                     }
-                }
-                finally
-                {
-                    CloseHandle(hProc);
                 }
             }
             catch { }
             finally
             {
-                proc.Dispose();
+                CloseHandle(hProc);
             }
         }
 
@@ -259,7 +254,7 @@ public static class CpuTopologyService
             {
                 byte effClass = buf[offset + 9];
                 ushort groupCount = BitConverter.ToUInt16(buf, offset + 30);
-                if (groupCount >= 1 && offset + 40 <= buf.Length)
+                if (groupCount >= 1 && offset + 42 <= buf.Length)
                 {
                     ulong mask = BitConverter.ToUInt64(buf, offset + 32);
                     ushort group = BitConverter.ToUInt16(buf, offset + 40);
@@ -281,11 +276,11 @@ public static class CpuTopologyService
         if (buf == null) return masks;
 
         int offset = 0;
-        while (offset + 48 <= buf.Length)
+        while (offset + 50 <= buf.Length)
         {
             int rel = BitConverter.ToInt32(buf, offset);
             int size = BitConverter.ToInt32(buf, offset + 4);
-            if (size < 48 || offset + size > buf.Length) break;
+            if (size < 50 || offset + size > buf.Length) break;
 
             if (rel == RelationCache)
             {

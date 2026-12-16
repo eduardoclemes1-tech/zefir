@@ -87,6 +87,9 @@ public sealed class GameModeResult
     public bool Activated { get; init; }
     public string PowerPlanLabel { get; init; } = "";
     public int ClosedBackgroundApps { get; init; }
+    public int EcoQosAppsCount { get; init; }
+    public int IsolatedCoreAppsCount { get; init; }
+    public bool HighResTimerEnabled { get; init; }
     public long RamFreedBytes { get; init; }
     public string? BoostedGameName { get; init; }
     public string? StretchAppliedLabel { get; init; }

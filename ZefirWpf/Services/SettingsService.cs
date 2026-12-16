@@ -14,6 +14,7 @@ public class UserSettings
     public bool TransparentGlass { get; set; } = true;
     public bool Animations { get; set; } = true;
     public bool ShowInTaskbar { get; set; } = false;
+    public bool ShowOsdNotifications { get; set; } = true;
 
     public string OpenHotkey { get; set; } = "Ctrl+Alt+Z";
     public string GameModeHotkey { get; set; } = "";

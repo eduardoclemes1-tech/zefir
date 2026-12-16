@@ -76,7 +76,7 @@ public static class WindowsThemeService
             string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? Environment.ProcessPath ?? "";
             if (string.IsNullOrEmpty(exePath)) return false;
 
-            Process.Start(new ProcessStartInfo(exePath)
+            Process.Start(new ProcessStartInfo(exePath, "--elevate")
             {
                 UseShellExecute = true,
                 Verb = "runas"

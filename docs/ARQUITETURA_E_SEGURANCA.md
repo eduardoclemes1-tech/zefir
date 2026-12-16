@@ -1,4 +1,4 @@
-# Arquitetura Técnica & Matriz de Segurança — Zefir (`v2.7.0`) 🧱🛡️
+# Arquitetura Técnica & Matriz de Segurança — Zefir (`v2.8.0`) 🧱🛡️
 
 Este documento descreve a organização interna do código-fonte, as APIs nativas Win32/COM utilizadas, o contrato de sincronização com o **Mixers** e os critérios de segurança anti-cheat do projeto.
 

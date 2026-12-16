@@ -15,27 +15,31 @@ namespace Zefir.Services;
 public static class StartupService
 {
     private const string RunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string Run32SubKey = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     private const string ApprovedSubKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    private const string Approved32SubKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
 
     public static List<StartupEntry> LoadStartupEntries()
     {
         var entries = new List<StartupEntry>();
-        ReadScope(Registry.CurrentUser, "HKCU", entries);
-        ReadScope(Registry.LocalMachine, "HKLM", entries);
+        ReadScope(Registry.CurrentUser, "HKCU", RunSubKey, ApprovedSubKey, entries);
+        ReadScope(Registry.LocalMachine, "HKLM", RunSubKey, ApprovedSubKey, entries);
+        ReadScope(Registry.LocalMachine, "HKLM32", Run32SubKey, Approved32SubKey, entries);
         return entries
             .OrderByDescending(e => e.IsEnabled)
             .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
-    private static void ReadScope(RegistryKey root, string scopeLabel, List<StartupEntry> target)
+    private static void ReadScope(
+        RegistryKey root, string scopeLabel, string runSubKey, string approvedSubKey, List<StartupEntry> target)
     {
         try
         {
-            using var runKey = root.OpenSubKey(RunSubKey, false);
+            using var runKey = root.OpenSubKey(runSubKey, false);
             if (runKey == null) return;
 
-            using var approvedKey = root.OpenSubKey(ApprovedSubKey, false);
+            using var approvedKey = root.OpenSubKey(approvedSubKey, false);
 
             foreach (string valueName in runKey.GetValueNames())
             {
@@ -130,13 +134,15 @@ public static class StartupService
             return (false, $"Protegido: {entry.Name} ({entry.ProtectionReason})");
         }
 
-        RegistryKey root = entry.RegistryScope.Equals("HKLM", StringComparison.OrdinalIgnoreCase)
-            ? Registry.LocalMachine
-            : Registry.CurrentUser;
+        bool isHklm = entry.RegistryScope.StartsWith("HKLM", StringComparison.OrdinalIgnoreCase);
+        RegistryKey root = isHklm ? Registry.LocalMachine : Registry.CurrentUser;
+        string targetApprovedKey = entry.RegistryScope.Equals("HKLM32", StringComparison.OrdinalIgnoreCase)
+            ? Approved32SubKey
+            : ApprovedSubKey;
 
         try
         {
-            using var approvedKey = root.CreateSubKey(ApprovedSubKey, writable: true);
+            using var approvedKey = root.CreateSubKey(targetApprovedKey, writable: true);
             if (approvedKey == null)
                 return (false, "Sem permissão para alterar inicialização.");
 

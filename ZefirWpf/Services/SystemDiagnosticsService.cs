@@ -472,46 +472,34 @@ public static class SystemDiagnosticsService
         if (!WindowsThemeService.IsRunningAsAdmin())
             return (false, "Requer Modo Administrador (clique no escudo no topo).");
 
-        try
+        string desc = $"Zefir Backup {DateTime.Now:dd-MM-yyyy HH:mm}";
+        var run = NativeProcessRunner.Run(
+            "powershell.exe",
+            $"-NoProfile -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description '{desc}' -RestorePointType 'MODIFY_SETTINGS'\"",
+            timeoutMs: 45000,
+            captureOutput: true);
+
+        if (!run.Started)
+            return (false, "Não foi possível iniciar o PowerShell.");
+        if (run.TimedOut)
+            return (false, "Tempo esgotado ao criar o Ponto de Restauração.");
+        if (run.ExitCode == 0)
+            return (true, "Ponto de Restauração criado com sucesso!");
+
+        string stderr = run.StdErr;
+        if (stderr.Contains("frequency", StringComparison.OrdinalIgnoreCase) ||
+            stderr.Contains("24", StringComparison.OrdinalIgnoreCase))
         {
-            string desc = $"Zefir Backup {DateTime.Now:dd-MM-yyyy HH:mm}";
-            var psi = new ProcessStartInfo(
-                "powershell.exe",
-                $"-NoProfile -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description '{desc}' -RestorePointType 'MODIFY_SETTINGS'\"")
-            {
-                UseShellExecute = false,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true
-            };
-
-            using var p = Process.Start(psi);
-            if (p == null) return (false, "Não foi possível iniciar o PowerShell.");
-            string stderr = p.StandardError.ReadToEnd();
-            p.WaitForExit(45000);
-
-            if (p.ExitCode == 0)
-                return (true, "Ponto de Restauração criado com sucesso!");
-
-            if (stderr.Contains("frequency", StringComparison.OrdinalIgnoreCase) ||
-                stderr.Contains("24", StringComparison.OrdinalIgnoreCase))
-            {
-                return (false, "O Windows já criou um Ponto de Restauração recente (limite de 1 a cada 24h).");
-            }
-
-            if (stderr.Contains("disabled", StringComparison.OrdinalIgnoreCase) ||
-                stderr.Contains("desabilit", StringComparison.OrdinalIgnoreCase))
-            {
-                return (false, "A Proteção do Sistema está desativada no Disco C:\\.");
-            }
-
-            return (false, "Não foi possível criar o Ponto de Restauração (verifique Proteção do Sistema).");
+            return (false, "O Windows já criou um Ponto de Restauração recente (limite de 1 a cada 24h).");
         }
-        catch (Exception ex)
+
+        if (stderr.Contains("disabled", StringComparison.OrdinalIgnoreCase) ||
+            stderr.Contains("desabilit", StringComparison.OrdinalIgnoreCase))
         {
-            App.LogError("SystemDiagnosticsService.CreateSystemRestorePoint", ex);
-            return (false, "Erro ao criar Ponto de Restauração.");
+            return (false, "A Proteção do Sistema está desativada no Disco C:\\.");
         }
+
+        return (false, "Não foi possível criar o Ponto de Restauração (verifique Proteção do Sistema).");
     }
 
     public static int GetCurrentMonitorHz() => GetMonitorRefreshRates().CurrentHz;

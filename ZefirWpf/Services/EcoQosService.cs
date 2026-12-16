@@ -52,8 +52,8 @@ public static class EcoQosService
     // Apps de streaming, voz e sistema que NUNCA entram em EcoQoS
     private static readonly HashSet<string> NeverThrottleProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "obs64", "obs32", "Discord", "DiscordPTB", "DiscordCanary",
-        "TeamSpeak", "ts3client_win64", "Mixers", "Zefir", "RTSS", "MSIAfterburner"
+        "obs64", "obs32", "Discord", "DiscordPTB", "DiscordCanary", "Vesktop", "ArmCord",
+        "TeamSpeak", "ts3client_win64", "ts3client_win32", "ts5client_win64", "Mixers", "Zefir", "RTSS", "MSIAfterburner"
     };
 
     /// <summary>
@@ -69,30 +69,23 @@ public static class EcoQosService
         int selfPid = Environment.ProcessId;
         int applied = 0;
 
-        foreach (var proc in Process.GetProcesses())
+        var procMap = SystemHealthService.GetRunningProcessMapFast();
+        foreach (var (pidUint, name) in procMap)
         {
-            try
+            int pid = (int)pidUint;
+            if (pid <= 4 || pid == selfPid) continue;
+            if (!targetProcessNames.Contains(name)) continue;
+            if (NeverThrottleProcesses.Contains(name) ||
+                SystemHealthService.IsProtectedProcess(name) ||
+                (watchedGames != null && watchedGames.Contains(name)))
             {
-                if (proc.Id <= 4 || proc.Id == selfPid || proc.SessionId == 0) continue;
-                string name = proc.ProcessName;
-                if (!targetProcessNames.Contains(name)) continue;
-                if (NeverThrottleProcesses.Contains(name) ||
-                    SystemHealthService.IsProtectedProcess(name) ||
-                    (watchedGames != null && watchedGames.Contains(name)))
-                {
-                    continue;
-                }
-
-                if (SetProcessEcoQos(proc.Id, enable: true))
-                {
-                    lock (Sync) { ThrottledPids.Add(proc.Id); }
-                    applied++;
-                }
+                continue;
             }
-            catch { }
-            finally
+
+            if (SetProcessEcoQos(pid, enable: true))
             {
-                proc.Dispose();
+                lock (Sync) { ThrottledPids.Add(pid); }
+                applied++;
             }
         }
 

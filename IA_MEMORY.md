@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco DWM (`ACCENT_ENABLE_BLURBEHIND = 3` compatível com 144Hz–240Hz), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases (com cache-buster).
-- **Versão atual:** `v2.7.0`
+- **Versão atual:** `v2.8.0`
 - **Documentação organizada:** `README.md` (vitrine), `GUIA_COMPLETO.md` (manual prático + FAQ), `docs/ARQUITETURA_E_SEGURANCA.md` (arquitetura técnica, APIs e segurança) e `CHANGELOG.md` (histórico).
 
 ## 2. Arquitetura (`ZefirWpf/`)
@@ -79,6 +79,7 @@
 - **`v2.5.0`** (2026-12-14): Troca Automática de Áudio (`AudioSwitchService` via Core Audio COM `IPolicyConfig`: Headset ↔ Caixa + Microfone opcional + atalho na bandeja).
 - **`v2.6.0`** (2026-12-15): Detecção automática de call no Discord (`IAudioSessionManager2` em `EDataFlow.Capture`), mantendo Fone enquanto jogo ou call estiver ativo com carência de ~5s.
 - **`v2.7.0`** (2026-12-16): Calibração Automática 1:1 Real (Tela Cheia + `ClipCursor` DPI-safe + tracking por tempo real + diagnóstico), Polling Rate 4K/8K zero-alloc (~20 Hz stats), Áudio inteligente (Discord/Vesktop/ArmCord/TeamSpeak, guarda "só voltar à caixa se o Zefir tiver trocado", Plug & Play `WM_DEVICECHANGE`, alerta Bluetooth Hands-Free, sem troca redundante), 2 novos atalhos globais (Áudio e Stretch), verificador `cs2_video.txt`, fix `HashSet` case-insensitive no `SettingsService`, fix `HICON` leak em `TrayService`, validação PE em `UpdateService`, rotação de `zefir.log` e modularização de `MainWindow` em 8 `partial` classes.
+- **`v2.8.0`** (2026-12-16): Sistema de Notificações Flutuantes Empilhadas (OSD estilo Mixers — até 4 cartões com barra lateral colorida por categoria, título+subtítulo, visível em Janela Sem Borda sem roubar foco, toggle em Ajustes, cobertura de todos os serviços/opções); novos helpers `NativeProcessRunner.cs` (zero deadlock de pipe em winget/PowerShell/DISM/SFC) e `SystemHelpers.cs`; fix race condition `--elevate` no Mutex Admin; medição real de CPU via `GetProcessTimes` na Caixa-Preta; fix TRIM no Guardião; fix off-by-2 em `CpuTopologyService`; snapshot Win32 rápido em `EcoQosService`/`CpuTopologyService`; `CleanDirectorySafe` iterativo; suporte `WOW6432Node` no `StartupService`.
 
 ## 5. Sessão Atual (2026-12-16)
-- Documentação reorganizada + auditoria completa `v2.3.0..v2.6.0`, correções de bugs reais, melhorias da **`v2.7.0`** e refatoração modular de `MainWindow` em 8 `partial` classes.
+- Documentação reorganizada + auditoria completa da base inteira (`v2.7.0` e `v2.8.0`): correção de todos os bugs reais, modularização em 8 `partial` classes + `NativeProcessRunner` + `SystemHelpers`, e novo OSD empilhado estilo Mixers cobrindo todos os serviços e opções.

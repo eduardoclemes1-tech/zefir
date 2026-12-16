@@ -896,29 +896,20 @@ public static class AdvancedTweaksService
         if (SystemHealthService.IsAnyFullscreenOrD3DGameActive())
             return (false, "Feche o jogo em tela cheia antes de otimizar o SSD.");
 
-        try
-        {
-            var psi = new ProcessStartInfo(
-                "powershell.exe",
-                "-NoProfile -ExecutionPolicy Bypass -Command \"Optimize-Volume -DriveLetter C -ReTrim\"")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            using var p = Process.Start(psi);
-            if (p == null) return (false, "Não foi possível iniciar o PowerShell.");
-            p.WaitForExit(60000);
-            return p.ExitCode == 0
-                ? (true, "ReTRIM executado com sucesso no SSD (C:\\)!")
-                : (false, "Não foi possível executar ReTRIM (verifique se C:\\ é um SSD).");
-        }
-        catch (Exception ex)
-        {
-            App.LogError("AdvancedTweaksService.RunSsdReTrim", ex);
-            return (false, "Erro ao executar ReTRIM no SSD.");
-        }
+        var run = NativeProcessRunner.Run(
+            "powershell.exe",
+            "-NoProfile -ExecutionPolicy Bypass -Command \"Optimize-Volume -DriveLetter C -ReTrim\"",
+            timeoutMs: 60000,
+            captureOutput: true);
+
+        if (!run.Started)
+            return (false, "Não foi possível iniciar o PowerShell.");
+        if (run.TimedOut)
+            return (false, "Tempo esgotado ao executar ReTRIM no SSD.");
+
+        return run.ExitCode == 0
+            ? (true, "ReTRIM executado com sucesso no SSD (C:\\)!")
+            : (false, "Não foi possível executar ReTRIM (verifique se C:\\ é um SSD).");
     }
 
     private static (bool Ok, string Message) RunSystemRepairDismSfc()
@@ -928,48 +919,32 @@ public static class AdvancedTweaksService
         if (SystemHealthService.IsAnyFullscreenOrD3DGameActive())
             return (false, "Feche o jogo em tela cheia antes de rodar DISM + SFC.");
 
-        try
-        {
-            var dism = Process.Start(new ProcessStartInfo("dism.exe", "/Online /Cleanup-Image /RestoreHealth")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
-            dism?.WaitForExit(600000);
+        var dism = NativeProcessRunner.Run(
+            "dism.exe",
+            "/Online /Cleanup-Image /RestoreHealth",
+            timeoutMs: 600000,
+            captureOutput: false);
 
-            var sfc = Process.Start(new ProcessStartInfo("sfc.exe", "/scannow")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
-            sfc?.WaitForExit(600000);
+        var sfc = NativeProcessRunner.Run(
+            "sfc.exe",
+            "/scannow",
+            timeoutMs: 600000,
+            captureOutput: false);
 
-            bool ok = (dism?.ExitCode ?? -1) == 0 && (sfc?.ExitCode ?? -1) == 0;
-            return ok
-                ? (true, "DISM + SFC concluídos: integridade do Windows verificada!")
-                : (true, "DISM + SFC finalizados (reinicie o PC se algum reparo foi aplicado).");
-        }
-        catch (Exception ex)
-        {
-            App.LogError("AdvancedTweaksService.RunSystemRepairDismSfc", ex);
+        if (!dism.Started && !sfc.Started)
             return (false, "Erro ao executar verificação DISM/SFC.");
-        }
+        if (dism.TimedOut || sfc.TimedOut)
+            return (false, "DISM/SFC atingiu o tempo limite de 10 minutos.");
+
+        bool ok = dism.ExitCode == 0 && sfc.ExitCode == 0;
+        return ok
+            ? (true, "DISM + SFC concluídos: integridade do Windows verificada!")
+            : (true, "DISM + SFC finalizados (reinicie o PC se algum reparo foi aplicado).");
     }
 
     private static int GetDword(RegistryKey root, string path, string name, int fallback)
-    {
-        try
-        {
-            using var key = root.OpenSubKey(path, false);
-            object? val = key?.GetValue(name);
-            return val != null ? Convert.ToInt32(val) : fallback;
-        }
-        catch { return fallback; }
-    }
+        => SystemHelpers.GetRegistryDword(root, path, name, fallback);
 
     private static void SetDword(RegistryKey root, string path, string name, int value)
-    {
-        using var key = root.CreateSubKey(path, true);
-        key?.SetValue(name, value, RegistryValueKind.DWord);
-    }
+        => SystemHelpers.SetRegistryDword(root, path, name, value);
 }

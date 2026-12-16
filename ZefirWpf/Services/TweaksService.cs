@@ -268,22 +268,10 @@ public static class TweaksService
 
     public static (bool Ok, string Message) FlushDns()
     {
-        try
-        {
-            var psi = new ProcessStartInfo("ipconfig.exe", "/flushdns")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true
-            };
-            using var p = Process.Start(psi);
-            p?.WaitForExit(4000);
-            return (true, "Cache DNS limpo com sucesso!");
-        }
-        catch
-        {
-            return (false, "Não foi possível limpar o DNS.");
-        }
+        var run = NativeProcessRunner.Run("ipconfig.exe", "/flushdns", timeoutMs: 4000, captureOutput: false);
+        return run.Started && !run.TimedOut && run.ExitCode == 0
+            ? (true, "Cache DNS limpo com sucesso!")
+            : (false, "Não foi possível limpar o DNS.");
     }
 
     public static (bool Ok, string Message) ApplyFastDns(string provider)
@@ -325,45 +313,8 @@ public static class TweaksService
         }
     }
 
-    private static readonly string[] VirtualAdapterKeywords =
-    {
-        "vEthernet", "WSL", "Hyper-V", "Radmin", "Hamachi", "ZeroTier", "Tailscale",
-        "WireGuard", "TAP-", "Wintun", "VMware", "VirtualBox", "OpenVPN", "NordLynx",
-        "Cloudflare", "Bluetooth", "Virtual", "Pseudo"
-    };
-
-    private static bool IsVirtualOrVpnAdapter(NetworkInterface n)
-    {
-        string info = $"{n.Name} {n.Description}";
-        foreach (string kw in VirtualAdapterKeywords)
-        {
-            if (info.Contains(kw, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
     private static NetworkInterface? GetPrimaryActiveInterface()
-    {
-        try
-        {
-            var candidates = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n =>
-                    n.OperationalStatus == OperationalStatus.Up &&
-                    (n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
-                     n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
-                    !IsVirtualOrVpnAdapter(n) &&
-                    n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork))
-                .ToList();
-
-            return candidates.FirstOrDefault(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet)
-                   ?? candidates.FirstOrDefault();
-        }
-        catch
-        {
-            return null;
-        }
-    }
+        => SystemHelpers.GetPrimaryPhysicalNetworkInterface();
 
     private static string? GetPrimaryGatewayIp()
     {
@@ -391,15 +342,8 @@ public static class TweaksService
 
     private static bool RunNetsh(string args)
     {
-        var psi = new ProcessStartInfo("netsh.exe", args)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        using var p = Process.Start(psi);
-        if (p == null) return false;
-        p.WaitForExit(4000);
-        return p.ExitCode == 0;
+        var run = NativeProcessRunner.Run("netsh.exe", args, timeoutMs: 5000, captureOutput: false);
+        return run.Started && !run.TimedOut && run.ExitCode == 0;
     }
 
     private static bool IsGameDvrDisabled()
@@ -423,35 +367,14 @@ public static class TweaksService
         => GetDword(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 1) == 0;
 
     private static int GetDword(RegistryKey root, string path, string name, int fallback)
-    {
-        try
-        {
-            using var key = root.OpenSubKey(path, false);
-            object? val = key?.GetValue(name);
-            return val != null ? Convert.ToInt32(val) : fallback;
-        }
-        catch { return fallback; }
-    }
+        => SystemHelpers.GetRegistryDword(root, path, name, fallback);
 
     private static string GetString(RegistryKey root, string path, string name, string fallback)
-    {
-        try
-        {
-            using var key = root.OpenSubKey(path, false);
-            return key?.GetValue(name)?.ToString() ?? fallback;
-        }
-        catch { return fallback; }
-    }
+        => SystemHelpers.GetRegistryString(root, path, name, fallback);
 
     private static void SetDword(RegistryKey root, string path, string name, int value)
-    {
-        using var key = root.CreateSubKey(path, true);
-        key?.SetValue(name, value, RegistryValueKind.DWord);
-    }
+        => SystemHelpers.SetRegistryDword(root, path, name, value);
 
     private static void SetString(RegistryKey root, string path, string name, string value)
-    {
-        using var key = root.CreateSubKey(path, true);
-        key?.SetValue(name, value, RegistryValueKind.String);
-    }
+        => SystemHelpers.SetRegistryString(root, path, name, value);
 }

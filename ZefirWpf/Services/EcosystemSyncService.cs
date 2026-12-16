@@ -186,68 +186,42 @@ public static class EcosystemSyncService
 
     public static async Task<(bool Available, List<WingetUpgradeItem> Items, string Status)> CheckWingetUpgradesAsync()
     {
-        return await Task.Run(() =>
-        {
-            try
-            {
-                var psi = new ProcessStartInfo("winget.exe", "upgrade --accept-source-agreements --disable-interactivity")
-                {
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                };
+        var run = await NativeProcessRunner.RunAsync(
+            "winget.exe",
+            "upgrade --accept-source-agreements --disable-interactivity",
+            timeoutMs: 25000,
+            captureOutput: true);
 
-                using var p = Process.Start(psi);
-                if (p == null)
-                    return (false, new List<WingetUpgradeItem>(), "winget não encontrado neste Windows.");
+        if (!run.Started)
+            return (false, new List<WingetUpgradeItem>(), "winget (App Installer) não está disponível neste Windows.");
 
-                string output = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(25000);
+        if (run.TimedOut)
+            return (true, new List<WingetUpgradeItem>(), "Tempo esgotado ao consultar winget (tente novamente).");
 
-                var parsed = ParseWingetUpgradeOutput(output);
-                string status = parsed.Count > 0
-                    ? $"{parsed.Count} atualização(ões) disponível(is) via winget"
-                    : "Todos os apps e runtimes monitorados estão atualizados!";
-                return (true, parsed, status);
-            }
-            catch
-            {
-                return (false, new List<WingetUpgradeItem>(), "winget (App Installer) não está disponível neste Windows.");
-            }
-        });
+        var parsed = ParseWingetUpgradeOutput(run.StdOut);
+        string status = parsed.Count > 0
+            ? $"{parsed.Count} atualização(ões) disponível(is) via winget"
+            : "Todos os apps e runtimes monitorados estão atualizados!";
+        return (true, parsed, status);
     }
 
     public static async Task<(bool Ok, string Message)> UpgradeWingetPackageAsync(string packageId, string displayName)
     {
-        return await Task.Run(() =>
-        {
-            try
-            {
-                var psi = new ProcessStartInfo(
-                    "winget.exe",
-                    $"upgrade --id \"{packageId}\" --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity")
-                {
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                };
+        var run = await NativeProcessRunner.RunAsync(
+            "winget.exe",
+            $"upgrade --id \"{packageId}\" --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity",
+            timeoutMs: 120000,
+            captureOutput: true);
 
-                using var p = Process.Start(psi);
-                if (p == null) return (false, "Não foi possível iniciar o winget.");
-                p.WaitForExit(120000);
+        if (!run.Started)
+            return (false, "Não foi possível iniciar o winget.");
 
-                return p.ExitCode == 0
-                    ? (true, $"{displayName} atualizado com sucesso!")
-                    : (false, $"winget encerrou com código {p.ExitCode} para {displayName}.");
-            }
-            catch (Exception ex)
-            {
-                App.LogError($"EcosystemSyncService.UpgradeWingetPackage({packageId})", ex);
-                return (false, $"Erro ao atualizar {displayName}.");
-            }
-        });
+        if (run.TimedOut)
+            return (false, $"Tempo esgotado ao atualizar {displayName} via winget.");
+
+        return run.ExitCode == 0
+            ? (true, $"{displayName} atualizado com sucesso!")
+            : (false, $"winget encerrou com código {run.ExitCode} para {displayName}.");
     }
 
     private static List<WingetUpgradeItem> ParseWingetUpgradeOutput(string output)

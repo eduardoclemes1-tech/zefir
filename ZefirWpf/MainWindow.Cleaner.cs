@@ -19,7 +19,7 @@ namespace Zefir;
 
 public partial class MainWindow
 {
-    // ==================== TAB 2: LIMPEZA ====================
+    // ==================== TAB 3: LIMPEZA ====================
 
     private async Task RefreshScanAsync()
     {

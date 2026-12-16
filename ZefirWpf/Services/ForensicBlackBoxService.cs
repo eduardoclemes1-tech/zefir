@@ -17,8 +17,24 @@ namespace Zefir.Services;
 /// </summary>
 public sealed class ForensicBlackBoxService
 {
+    private const uint ProcessQueryLimitedInfo = 0x1000;
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetSystemTimes(out long idleTime, out long kernelTime, out long userTime);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetProcessTimes(
+        IntPtr hProcess,
+        out long creationTime,
+        out long exitTime,
+        out long kernelTime,
+        out long userTime);
 
     private CancellationTokenSource? _cts;
     private DateTime _startedUtc;
@@ -143,8 +159,8 @@ public sealed class ForensicBlackBoxService
 
                     if (shouldRecordCpu)
                     {
-                        // Executa fora do lock para nunca travar StopSession/UI
-                        string? culprit = FindTopNonGameCulprit();
+                        // Mede delta real de CPU (GetProcessTimes em 300ms) apenas em apps não-protegidos fora do lock
+                        string? culprit = await FindTopNonGameCpuCulpritAsync(token);
                         lock (_sync)
                         {
                             if (_events.Count < 12)
@@ -155,7 +171,7 @@ public sealed class ForensicBlackBoxService
                                     Kind = "CPU",
                                     Detail = string.IsNullOrEmpty(culprit)
                                         ? $"Pico de CPU global em {cpuPct}%."
-                                        : $"CPU em {cpuPct}% — maior processo de fundo ativo: {culprit}.",
+                                        : $"CPU em {cpuPct}% — maior processo de fundo em CPU: {culprit}.",
                                     CulpritProcess = culprit
                                 });
                             }
@@ -180,7 +196,7 @@ public sealed class ForensicBlackBoxService
 
             if (shouldRecordRam)
             {
-                string? culprit = FindTopNonGameCulprit();
+                string? culprit = FindTopNonGameRamCulprit();
                 lock (_sync)
                 {
                     if (_events.Count < 12)
@@ -204,7 +220,7 @@ public sealed class ForensicBlackBoxService
                 try
                 {
                     using var ping = new Ping();
-                    var reply = await ping.SendPingAsync("1.1.1.1", 1000);
+                    var reply = await ping.SendPingAsync("1.1.1.1", 1000).WaitAsync(token);
                     lock (_sync)
                     {
                         if (reply.Status == IPStatus.Success)
@@ -246,9 +262,81 @@ public sealed class ForensicBlackBoxService
     }
 
     /// <summary>
+    /// Identifica o app de fundo (NUNCA jogo, NUNCA anti-cheat, NUNCA sistema) que realmente mais consumiu CPU
+    /// medindo dois snapshots leves de GetProcessTimes separados por 300ms.
+    /// </summary>
+    private async Task<string?> FindTopNonGameCpuCulpritAsync(CancellationToken token)
+    {
+        try
+        {
+            int selfPid = Environment.ProcessId;
+            var procMap = SystemHealthService.GetRunningProcessMapFast();
+            var sample1 = new Dictionary<int, (string Name, long CpuTicks)>();
+
+            foreach (var (pidUint, name) in procMap)
+            {
+                int pid = (int)pidUint;
+                if (pid <= 4 || pid == selfPid) continue;
+                if (name.Equals(_gameName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (_watchedGames.Contains(name) || SystemHealthService.IsProtectedProcess(name)) continue;
+
+                long ticks = ReadProcessCpuTicks(pid);
+                if (ticks >= 0) sample1[pid] = (name, ticks);
+            }
+
+            if (sample1.Count == 0) return null;
+            await Task.Delay(300, token);
+
+            var deltaByName = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (pid, info) in sample1)
+            {
+                long ticks2 = ReadProcessCpuTicks(pid);
+                if (ticks2 <= info.CpuTicks) continue;
+                long delta = ticks2 - info.CpuTicks;
+                deltaByName[info.Name] = deltaByName.GetValueOrDefault(info.Name) + delta;
+            }
+
+            // Só aponta culpado se consumiu >= 15ms de tempo de CPU na janela de 300ms (>= 5% de 1 core)
+            string? topName = null;
+            long bestDelta = 150_000; // 15 ms em unidades de 100 ns
+            foreach (var (name, delta) in deltaByName)
+            {
+                if (delta > bestDelta)
+                {
+                    bestDelta = delta;
+                    topName = name;
+                }
+            }
+            return topName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static long ReadProcessCpuTicks(int pid)
+    {
+        IntPtr hProc = OpenProcess(ProcessQueryLimitedInfo, false, pid);
+        if (hProc == IntPtr.Zero) return -1;
+        try
+        {
+            return GetProcessTimes(hProc, out _, out _, out long k, out long u) ? (k + u) : -1;
+        }
+        catch
+        {
+            return -1;
+        }
+        finally
+        {
+            CloseHandle(hProc);
+        }
+    }
+
+    /// <summary>
     /// Identifica o app de fundo (NUNCA jogo, NUNCA anti-cheat, NUNCA sistema) com maior uso de RAM no momento.
     /// </summary>
-    private string? FindTopNonGameCulprit()
+    private string? FindTopNonGameRamCulprit()
     {
         try
         {

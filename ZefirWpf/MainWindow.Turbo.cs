@@ -127,7 +127,24 @@ public partial class MainWindow
         UpdateHealthUi();
         GameModeSummaryText.Text = summary;
         ActivityLogService.Record("Cenário", summary);
-        _osd.ShowMessage("\uE7FC", summary);
+        _osd.ShowNotification(
+            "\uE7FC",
+            $"Cenário: {label}",
+            summary,
+            newScenario == "normal" ? OsdTone.Warning : OsdTone.Success);
+    }
+
+    private static string BuildGameModeServicesSubtitle(GameModeResult res)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(res.PowerPlanLabel)) parts.Add(res.PowerPlanLabel);
+        if (!string.IsNullOrWhiteSpace(res.StretchAppliedLabel)) parts.Add($"Stretch {res.StretchAppliedLabel}");
+        if (res.EcoQosAppsCount > 0) parts.Add($"EcoQoS ({res.EcoQosAppsCount})");
+        if (res.IsolatedCoreAppsCount > 0) parts.Add($"E-Cores ({res.IsolatedCoreAppsCount})");
+        if (res.HighResTimerEnabled) parts.Add("Timer 0,5 ms");
+        if (res.ClosedBackgroundApps > 0) parts.Add($"{res.ClosedBackgroundApps} app(s) fechados");
+        if (res.RamFreedBytes > 5 * 1024 * 1024) parts.Add($"+{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM");
+        return string.Join(" • ", parts);
     }
 
     private void ShowPostMatchReport(PostMatchReport report)
@@ -454,7 +471,7 @@ public partial class MainWindow
                 UpdateQuickStretchButtonUi();
             }
             ActivityLogService.Record("Auto-Stretch", $"{friendly}: Nativa (Auto-Stretch desativado)");
-            _osd.ShowMessage("\uE7F4", $"{friendly}: voltará a usar resolução normal");
+            _osd.ShowNotification("\uE7F4", $"Auto-Stretch desativado ({friendly})", "Monitor manterá a resolução nativa", OsdTone.Warning);
             return;
         }
 
@@ -468,18 +485,18 @@ public partial class MainWindow
             {
                 _autoStretchedForGame = matchedGame;
                 UpdateQuickStretchButtonUi();
-                _osd.ShowMessage("\uE7F4", $"Resolução aplicada agora: {DisplayStretchService.ActiveStretchLabel}");
+                _osd.ShowNotification("\uE7F4", $"Mudando resolução → {DisplayStretchService.ActiveStretchLabel}", $"Aplicado para {GetFriendlyGameName(matchedGame)} em execução", OsdTone.Stretch);
                 return;
             }
             StretchReadinessBox.Visibility = Visibility.Visible;
             StretchReadinessText.Text = $"⚠️ {msg}";
             StretchReadinessText.Foreground = AmberBrush;
-            _osd.ShowMessage("\uE7BA", msg);
+            _osd.ShowNotification("\uE7BA", "Não foi possível aplicar resolução", msg, OsdTone.Warning);
             return;
         }
 
         RefreshStretchReadinessUi(forceShow: true);
-        _osd.ShowMessage("\uE73E", $"{friendly}: {preset.Width}×{preset.Height} pronto ao abrir o jogo!");
+        _osd.ShowNotification("\uE7F4", $"Auto-Stretch salvo ({friendly})", $"Iniciará em {preset.Width}×{preset.Height} @ {preset.RefreshHz} Hz ao abrir o jogo", OsdTone.Stretch);
     }
 
     private void ToggleCustomResBtn_Click(object sender, RoutedEventArgs e)
@@ -499,7 +516,11 @@ public partial class MainWindow
             var (ok, msg) = DisplayStretchService.RestoreNativeResolution();
             UpdateQuickStretchButtonUi();
             if (ok) ActivityLogService.Record("Auto-Stretch", msg);
-            _osd.ShowMessage("\uE7F4", ok ? "Resolução nativa restaurada" : msg);
+            _osd.ShowNotification(
+                "\uE7F4",
+                ok ? "Resolução nativa restaurada" : "Falha ao restaurar resolução",
+                ok ? DisplayStretchService.GetCurrentModeLabel() : msg,
+                ok ? OsdTone.Stretch : OsdTone.Warning);
             return;
         }
 
@@ -515,7 +536,7 @@ public partial class MainWindow
         }
         if (string.IsNullOrWhiteSpace(stretchKey))
         {
-            _osd.ShowMessage("\uE7BA", "Escolha uma resolução esticada na aba Turbo primeiro.");
+            _osd.ShowNotification("\uE7BA", "Nenhuma resolução configurada", "Escolha um preset na aba Turbo primeiro.", OsdTone.Warning);
             return;
         }
 
@@ -526,11 +547,15 @@ public partial class MainWindow
             _autoStretchedForGame = matchedGame;
             UpdateQuickStretchButtonUi();
             ActivityLogService.Record("Auto-Stretch", applyMsg);
-            _osd.ShowMessage("\uE7F4", $"Esticado ativo: {DisplayStretchService.ActiveStretchLabel}");
+            _osd.ShowNotification(
+                "\uE7F4",
+                $"Mudando resolução → {DisplayStretchService.ActiveStretchLabel}",
+                string.IsNullOrEmpty(matchedGame) ? "Atalho manual • Pressione novamente para nativa" : $"Ativo para {GetFriendlyGameName(matchedGame)}",
+                OsdTone.Stretch);
         }
         else
         {
-            _osd.ShowMessage("\uE7BA", applyMsg);
+            _osd.ShowNotification("\uE7BA", "Não foi possível esticar tela", applyMsg, OsdTone.Warning);
         }
     }
 
@@ -882,14 +907,13 @@ public partial class MainWindow
                     _forensics.StartSession(res.BoostedGameName ?? "Modo Game", _settings.Settings.WatchedGameProcesses);
                 UpdateGameModeUi();
                 UpdateHealthUi();
-                string details = $"{res.PowerPlanLabel}";
-                if (res.RamFreedBytes > 5 * 1024 * 1024)
-                    details += $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM";
-                if (res.ClosedBackgroundApps > 0)
-                    details += $" • {res.ClosedBackgroundApps} apps fechados";
+                string details = BuildGameModeServicesSubtitle(res);
                 GameModeSummaryText.Text = $"Turbo ativo: {details}.";
                 ActivityLogService.Record("Modo Game", $"Ativado ({details})");
-                _osd.ShowMessage("\uE7FC", $"Modo Game ATIVO ({details})");
+                string title = string.IsNullOrEmpty(res.BoostedGameName)
+                    ? "Modo Game ATIVO"
+                    : $"Modo Game ATIVO ({GetFriendlyGameName(res.BoostedGameName)})";
+                _osd.ShowNotification("\uE7FC", title, details, OsdTone.Success);
             }
             else
             {
@@ -900,7 +924,7 @@ public partial class MainWindow
                 if (report != null) ShowPostMatchReport(report);
                 GameModeSummaryText.Text = $"Modo Game encerrado. Plano restaurado para {res.PowerPlanLabel}.";
                 ActivityLogService.Record("Modo Game", $"Desativado — plano restaurado ({res.PowerPlanLabel})");
-                _osd.ShowMessage("\uE7FC", $"Modo Game OFF ({res.PowerPlanLabel})");
+                _osd.ShowNotification("\uE7FC", "Modo Game DESATIVADO", $"Plano restaurado: {res.PowerPlanLabel}", OsdTone.Warning);
             }
         }
         finally

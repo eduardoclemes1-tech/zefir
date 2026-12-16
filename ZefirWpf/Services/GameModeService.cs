@@ -215,10 +215,12 @@ public sealed class GameModeService
         bool shouldUseHighResTimer = profile?.UseHighResTimer ?? _settings.Settings.AdvancedHighPrecisionTimer;
 
         int closedCount = 0;
+        int ecoQosCount = 0;
+        int isolatedCount = 0;
         if (_settings.Settings.GameModeEcoQosBloat)
         {
             // Modo Eficiência (EcoQoS / E-Cores): limita CPU dos apps de fundo sem fechá-los
-            EcoQosService.ApplyEcoQosToBackgroundApps(
+            ecoQosCount = EcoQosService.ApplyEcoQosToBackgroundApps(
                 _settings.Settings.BackgroundBloatProcesses,
                 _settings.Settings.WatchedGameProcesses);
         }
@@ -230,7 +232,7 @@ public sealed class GameModeService
         if (_settings.Settings.GameModeIsolateECores)
         {
             // Isolamento seguro (Process Lasso Reverso): APENAS lista branca de fundo, NUNCA jogos/anti-cheats
-            CpuTopologyService.IsolateBackgroundApps(
+            isolatedCount = CpuTopologyService.IsolateBackgroundApps(
                 _settings.Settings.BackgroundBloatProcesses,
                 _settings.Settings.WatchedGameProcesses);
         }
@@ -245,9 +247,10 @@ public sealed class GameModeService
             TryBoostProcessPriority(boostedGame, runningProcs);
         }
 
+        bool highResTimerActive = false;
         if (shouldUseHighResTimer)
         {
-            AdvancedTweaksService.EnableHighPrecisionTimer();
+            highResTimerActive = AdvancedTweaksService.EnableHighPrecisionTimer();
         }
 
         // Auto-Stretch Real por Jogo: resolve perfil individual ou resolução padrão global
@@ -308,6 +311,9 @@ public sealed class GameModeService
             Activated = true,
             PowerPlanLabel = planLabel,
             ClosedBackgroundApps = closedCount,
+            EcoQosAppsCount = ecoQosCount,
+            IsolatedCoreAppsCount = isolatedCount,
+            HighResTimerEnabled = highResTimerActive,
             RamFreedBytes = freedRam,
             BoostedGameName = boostedGame,
             StretchAppliedLabel = stretchAppliedLabel,

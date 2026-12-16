@@ -2,6 +2,22 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.8.0] — 2026-12-16
+- **Sistema de Notificações Flutuantes Empilhadas (OSD estilo Mixers — `OsdWindow`):**
+  - Redesign completo das notificações flutuantes: cartões com barra lateral colorida por categoria (**Roxo** = Resolução/Stretch, **Ciano** = Áudio/Call, **Esmeralda** = Modo Game/Ativado, **Âmbar** = Aviso/Restaurado), título + subtítulo descritivo e **empilhamento de até 4 avisos simultâneos** (sem sobrescrever quando Stretch + Áudio + Modo Game disparam juntos!).
+  - **Corrigida supressão em jogos Janela Sem Borda:** agora o OSD aparece normalmente sobre jogos em Janela Sem Borda sem jamais roubar foco (`WS_EX_NOACTIVATE | WS_EX_TRANSPARENT`), suprimindo apenas em Direct3D Fullscreen Exclusive real (`QUNS_RUNNING_D3D_FULL_SCREEN`).
+  - Cobertura completa de avisos para **toda ação e opção importante** (*"Iniciando VALORANT em 1440×1080 @ 144 Hz"*, *"Mudando resolução → ..."*, *"Modo Game ATIVO"* com lista exata de serviços iniciados, *"Áudio → Fone / Caixa"*, *"Call no Discord → Fone ativado"*, todos os toggles em Ajustes) + novo controle **"Notificações flutuantes na tela (OSD)"** em Ajustes.
+- **6 Bugs Reais Corrigidos (Auditoria Completa):**
+  - **Anti-deadlock de pipes (`NativeProcessRunner`):** drenagem assíncrona concorrente de `StdOut`/`StdErr` com timeout seguro em `winget` (`EcosystemSyncService`), `ReTRIM`/`DISM`/`SFC` (`AdvancedTweaksService`), `Ponto de Restauração` (`SystemDiagnosticsService`) e `netsh`/`ipconfig` (`TweaksService`), eliminando travamentos de buffer e vazamento de handles `Process`.
+  - **Fix race condition ao elevar para Modo Admin:** `RestartAsAdmin` agora passa `--elevate` e a nova instância aguarda até ~3,75 s pela liberação do `Mutex` pela instância antiga antes de desistir.
+  - **Caixa-Preta Forense precisa (`ForensicBlackBoxService`):** picos de CPU (`>= 93%`) agora medem delta real de `GetProcessTimes` (300 ms) em processos de fundo para apontar o verdadeiro culpado de CPU (em vez de RAM), e o ping usa `CancellationToken` (`WaitAsync`).
+  - **Guardião de Setup (`SetupGuardianService`):** agora realmente detecta e restaura em 1 clique caso o **TRIM do SSD** (`NtfsDisableDeleteNotify`) seja desativado.
+  - **Topologia de CPU (`CpuTopologyService`):** corrigidas checagens de limite off-by-2 (`+42` / `+50`) na leitura de `GetLogicalProcessorInformationEx`.
+  - **Proteção & Limpeza:** adicionados `Vesktop`, `ArmCord` e `TeamSpeak 5` nas listas protegidas (`SystemHealthService`, `EcoQosService`, `CpuTopologyService`); `CleanerService.CleanDirectorySafe` convertido para pilha iterativa (sem risco de stack overflow) e respeitando `gameCurrentlyRunning`.
+- **Otimização & Completude:**
+  - `EcoQosService` e `CpuTopologyService` migrados de `Process.GetProcesses()` para snapshot Win32 ultraleve (`GetRunningProcessMapFast`), e loop de fundo reutiliza o mesmo snapshot em `FindRunningWatchedGame(runningProcs)` (metade das chamadas de processo).
+  - Utilitários compartilhados consolidados em `SystemHelpers.cs` (Registro + Rede física) e suporte a **`HKLM\...\WOW6432Node\...\Run`** adicionado ao Gerenciador de Boot (`StartupService`).
+
 ## [2.7.0] — 2026-12-16
 - **Calibração Automática 1:1 Real (`AutoSensWizardWindow`):**
   - Corrigida a escala angular (`pxPerRad` agora usa a largura real do monitor em vez da largura da janelinha) e adicionado **Modo Tela Cheia (1:1 Real)** por padrão, deixando a velocidade da mira fisicamente idêntica à do jogo.

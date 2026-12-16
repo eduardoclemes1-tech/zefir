@@ -123,6 +123,17 @@ public static class SetupGuardianService
             });
         }
 
+        if (saved.TrimEnabled && !current.TrimEnabled)
+        {
+            drifts.Add(new SetupDriftItem
+            {
+                Id = "ssd_trim",
+                Title = "TRIM do SSD foi desativado",
+                Detail = "NtfsDisableDeleteNotify foi alterado para 1, reduzindo desempenho e vida útil do SSD.",
+                CanAutoFix = true
+            });
+        }
+
         return drifts;
     }
 
@@ -144,6 +155,7 @@ public static class SetupGuardianService
             {
                 "disable_gamedvr" or "enable_gamemode" or "disable_mouse_accel" => TweaksService.SetTweak(d.Id, true).Ok,
                 "mouse_pointer_1to1" => RawMouseLabService.EnforceWindowsMouse1To1().Ok,
+                "ssd_trim" => RestoreSsdTrim(),
                 "disable_fast_startup" or "gpo_exclude_wu_drivers" or "gpo_disable_widgets" =>
                     AdvancedTweaksService.ApplyAdvancedTweak(d.Id, true, settings, isGameModeActive).Ok,
                 _ => false
@@ -156,35 +168,19 @@ public static class SetupGuardianService
         return (fixedCount, skipped);
     }
 
-    private static int GetDword(RegistryKey root, string path, string name, int fallback)
+    private static bool RestoreSsdTrim()
     {
-        try
-        {
-            using var key = root.OpenSubKey(path, false);
-            object? val = key?.GetValue(name);
-            return val != null ? Convert.ToInt32(val) : fallback;
-        }
-        catch { return fallback; }
+        if (!WindowsThemeService.IsRunningAsAdmin()) return false;
+        var run = NativeProcessRunner.Run("fsutil.exe", "behavior set DisableDeleteNotify 0", timeoutMs: 5000, captureOutput: false);
+        return run.Started && !run.TimedOut && run.ExitCode == 0;
     }
+
+    private static int GetDword(RegistryKey root, string path, string name, int fallback)
+        => SystemHelpers.GetRegistryDword(root, path, name, fallback);
 
     private static bool HasDwordEqual(RegistryKey root, string path, string name, int expected)
-    {
-        try
-        {
-            using var key = root.OpenSubKey(path, false);
-            object? val = key?.GetValue(name);
-            return val != null && Convert.ToInt32(val) == expected;
-        }
-        catch { return false; }
-    }
+        => SystemHelpers.HasRegistryDwordEqual(root, path, name, expected);
 
     private static string GetString(RegistryKey root, string path, string name, string fallback)
-    {
-        try
-        {
-            using var key = root.OpenSubKey(path, false);
-            return key?.GetValue(name)?.ToString() ?? fallback;
-        }
-        catch { return fallback; }
-    }
+        => SystemHelpers.GetRegistryString(root, path, name, fallback);
 }

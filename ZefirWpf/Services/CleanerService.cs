@@ -194,6 +194,10 @@ public sealed class CleanerService
 
         foreach (var cat in categories.Where(c => c.IsEnabled))
         {
+            // Se um jogo está rodando, pula categorias pesadas de disco (Windows Update / App caches)
+            if (gameCurrentlyRunning && cat.Id is "win_update_cache" or "app_caches")
+                continue;
+
             onProgress?.Invoke($"Limpando {cat.Name}...");
             bool touched = false;
 
@@ -334,69 +338,82 @@ public sealed class CleanerService
     }
 
     private static (long Freed, int Deleted, int Skipped) CleanDirectorySafe(
-        string dir, string pattern, bool applyGuard, DateTime cutoffUtc, bool deleteRootDir, bool protectCriticalTempNames = false)
+        string rootDir, string pattern, bool applyGuard, DateTime cutoffUtc, bool deleteRootDir, bool protectCriticalTempNames = false)
     {
         long freed = 0;
         int deleted = 0;
         int skipped = 0;
 
-        try
+        // Varredura iterativa com pilha (imune a stack overflow em pastas profundamente aninhadas)
+        var toVisit = new Stack<string>();
+        var dirsToPrune = new Stack<string>();
+        toVisit.Push(rootDir);
+
+        while (toVisit.Count > 0)
         {
-            foreach (string file in Directory.EnumerateFiles(dir, pattern))
+            string current = toVisit.Pop();
+            if (deleteRootDir || !string.Equals(current, rootDir, StringComparison.OrdinalIgnoreCase))
             {
-                try
-                {
-                    if (protectCriticalTempNames && HasProtectedTempKeyword(Path.GetFileName(file)))
-                    {
-                        skipped++;
-                        continue;
-                    }
-                    var fi = new FileInfo(file);
-                    if (applyGuard && fi.LastWriteTimeUtc > cutoffUtc)
-                    {
-                        skipped++;
-                        continue;
-                    }
-                    long len = fi.Length;
-                    if (fi.IsReadOnly) fi.IsReadOnly = false;
-                    fi.Delete();
-                    freed += len;
-                    deleted++;
-                }
-                catch
-                {
-                    skipped++;
-                }
+                dirsToPrune.Push(current);
             }
 
-            foreach (string sub in Directory.EnumerateDirectories(dir))
+            try
             {
-                try
+                foreach (string file in Directory.EnumerateFiles(current, pattern))
                 {
-                    var di = new DirectoryInfo(sub);
-                    if (di.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                    if (protectCriticalTempNames && HasProtectedTempKeyword(di.Name)) continue;
-                    var subRes = CleanDirectorySafe(sub, pattern, applyGuard, cutoffUtc, deleteRootDir: true, protectCriticalTempNames);
-                    freed += subRes.Freed;
-                    deleted += subRes.Deleted;
-                    skipped += subRes.Skipped;
-                }
-                catch { }
-            }
-
-            if (deleteRootDir)
-            {
-                try
-                {
-                    if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                    try
                     {
-                        Directory.Delete(dir, false);
+                        if (protectCriticalTempNames && HasProtectedTempKeyword(Path.GetFileName(file)))
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        var fi = new FileInfo(file);
+                        if (applyGuard && fi.LastWriteTimeUtc > cutoffUtc)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        long len = fi.Length;
+                        if (fi.IsReadOnly) fi.IsReadOnly = false;
+                        fi.Delete();
+                        freed += len;
+                        deleted++;
+                    }
+                    catch
+                    {
+                        skipped++;
                     }
                 }
-                catch { }
+
+                foreach (string sub in Directory.EnumerateDirectories(current))
+                {
+                    try
+                    {
+                        var di = new DirectoryInfo(sub);
+                        if (di.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                        if (protectCriticalTempNames && HasProtectedTempKeyword(di.Name)) continue;
+                        toVisit.Push(sub);
+                    }
+                    catch { }
+                }
             }
+            catch { }
         }
-        catch { }
+
+        // Remove subpastas vazias de baixo para cima
+        while (dirsToPrune.Count > 0)
+        {
+            string dir = dirsToPrune.Pop();
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, false);
+                }
+            }
+            catch { }
+        }
 
         return (freed, deleted, skipped);
     }

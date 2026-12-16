@@ -9,7 +9,7 @@ namespace Zefir;
 
 public partial class App : System.Windows.Application
 {
-    public const string AppVersion = "2.7.0";
+    public const string AppVersion = "2.8.0";
     private const string MutexName = "Zefir_SingleInstance_Mutex_v1";
     private const string ShowEventName = "Zefir_ShowWindow_Event_v1";
     private static readonly object LogLock = new();
@@ -23,7 +23,20 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
+        bool isElevationHandoff = e.Args.Any(a =>
+            a.Equals("--elevate", StringComparison.OrdinalIgnoreCase));
+
+        bool createdNew = false;
+        int attempts = isElevationHandoff ? 25 : 1; // Aguarda até ~3,75s a instância antiga liberar o Mutex ao elevar para Admin
+        for (int attempt = 0; attempt < attempts; attempt++)
+        {
+            _singleInstanceMutex = new Mutex(true, MutexName, out createdNew);
+            if (createdNew) break;
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            if (attempt + 1 < attempts) Thread.Sleep(150);
+        }
+
         if (!createdNew)
         {
             // Se o Zefir já está rodando na bandeja, sinaliza para abrir o painel imediatamente

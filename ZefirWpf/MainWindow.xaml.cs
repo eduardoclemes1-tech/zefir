@@ -119,6 +119,7 @@ public partial class MainWindow : Window
 
         Icon = TrayService.CreateWindowIconSource();
         ShowInTaskbar = _settings.Settings.ShowInTaskbar;
+        _osd.NotificationsEnabled = _settings.Settings.ShowOsdNotifications;
 
         bool isAdmin = WindowsThemeService.IsRunningAsAdmin();
         AdminBadge.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
@@ -331,6 +332,8 @@ public partial class MainWindow : Window
         ProtectRecentCheck.IsChecked = s.ProtectRecentTemp24h;
         AnimationsCheck.IsChecked = s.Animations;
         ShowInTaskbarCheck.IsChecked = s.ShowInTaskbar;
+        ShowOsdNotificationsCheck.IsChecked = s.ShowOsdNotifications;
+        _osd.NotificationsEnabled = s.ShowOsdNotifications;
         AutostartCheck.IsChecked = WindowsThemeService.IsAutostartEnabled();
         PinWindowCheck.IsChecked = _pinnedWindow;
 
@@ -507,7 +510,7 @@ public partial class MainWindow : Window
         try
         {
             var runningProcs = await Task.Run(SystemHealthService.GetRunningProcessNamesFast);
-            string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame());
+            string? runningGame = await Task.Run(() => _gameMode.FindRunningWatchedGame(runningProcs));
 
             // 1. Auto-Stretch Real independente do Modo Game (funciona mesmo se AutoGameModeDetect estiver desligado)
             var (stretchGame, _, stretchKey) = _gameMode.ResolveStretchTarget(runningProcs, runningGame);
@@ -522,13 +525,24 @@ public partial class MainWindow : Window
                     {
                         _autoStretchedForGame = stretchGame;
                         UpdateQuickStretchButtonUi();
-                        ActivityLogService.Record("Auto-Stretch", $"{GetFriendlyGameName(stretchGame)}: {DisplayStretchService.ActiveStretchLabel}");
-                        _osd.ShowMessage("\uE7F4", $"Auto-Stretch: {DisplayStretchService.ActiveStretchLabel}", suppressInFullscreen: true);
+                        string friendly = GetFriendlyGameName(stretchGame);
+                        ActivityLogService.Record("Auto-Stretch", $"{friendly}: {DisplayStretchService.ActiveStretchLabel}");
+                        _osd.ShowNotification(
+                            "\uE7F4",
+                            $"Iniciando {friendly} em {DisplayStretchService.ActiveStretchLabel}",
+                            "Resolução esticada ativa • Restaura ao fechar o jogo",
+                            OsdTone.Stretch,
+                            suppressInExclusiveFullscreen: true);
                     }
                     else
                     {
                         _manualNativeOverrideGame = stretchGame;
-                        _osd.ShowMessage("\uE7BA", stMsg, suppressInFullscreen: true);
+                        _osd.ShowNotification(
+                            "\uE7BA",
+                            "Auto-Stretch não aplicado",
+                            stMsg,
+                            OsdTone.Warning,
+                            suppressInExclusiveFullscreen: true);
                     }
                 }
             }
@@ -536,6 +550,7 @@ public partial class MainWindow : Window
             {
                 if (_autoStretchedForGame != null && !GameModeService.IsProcessOrAliasRunning(_autoStretchedForGame, runningProcs))
                 {
+                    string closedGame = GetFriendlyGameName(_autoStretchedForGame);
                     _autoStretchedForGame = null;
                     _manualNativeOverrideGame = null;
                     if (DisplayStretchService.IsStretched && !_isStretchTesting)
@@ -543,7 +558,12 @@ public partial class MainWindow : Window
                         var (resOk, resMsg) = await Task.Run(DisplayStretchService.RestoreNativeResolution);
                         UpdateQuickStretchButtonUi();
                         if (resOk) ActivityLogService.Record("Auto-Stretch", resMsg);
-                        _osd.ShowMessage("\uE7F4", "Jogo fechado — resolução nativa restaurada", suppressInFullscreen: true);
+                        _osd.ShowNotification(
+                            "\uE7F4",
+                            $"{closedGame} fechado — voltando à resolução nativa",
+                            DisplayStretchService.GetCurrentModeLabel(),
+                            OsdTone.Stretch,
+                            suppressInExclusiveFullscreen: true);
                     }
                 }
                 else if (_manualNativeOverrideGame != null && !GameModeService.IsProcessOrAliasRunning(_manualNativeOverrideGame, runningProcs))
@@ -613,9 +633,16 @@ public partial class MainWindow : Window
                                 bool isDiscordTrigger = activeTrigger == DiscordCallTriggerKey;
                                 string voiceLabel = string.IsNullOrWhiteSpace(_lastVoiceCallAppLabel) ? "Discord" : _lastVoiceCallAppLabel;
                                 string logTag = isDiscordTrigger ? $"{voiceLabel} Call" : GetFriendlyGameName(activeTrigger);
-                                string osdMsg = isDiscordTrigger ? $"Call no {voiceLabel} — fone: {appliedName}" : $"Áudio: {appliedName}";
+                                string title = isDiscordTrigger
+                                    ? $"Call no {voiceLabel} — Fone ativado"
+                                    : $"Áudio de jogo ativado ({GetFriendlyGameName(activeTrigger)})";
                                 ActivityLogService.Record("Áudio Auto", $"{logTag}: {appliedName}");
-                                _osd.ShowMessage("\uE7F6", osdMsg, suppressInFullscreen: true);
+                                _osd.ShowNotification(
+                                    "\uE7F6",
+                                    title,
+                                    $"Saída: {appliedName}",
+                                    OsdTone.Audio,
+                                    suppressInExclusiveFullscreen: true);
                             }
                         }
                     }
@@ -640,9 +667,12 @@ public partial class MainWindow : Window
                                 RefreshAudioDevicesUi();
                                 bool wasDiscord = prevReason == DiscordCallTriggerKey;
                                 ActivityLogService.Record("Áudio Auto", $"Restaurado: {deskName}");
-                                _osd.ShowMessage("\uE767",
-                                    wasDiscord ? $"Call encerrada — áudio: {deskName}" : $"Jogo fechado — áudio: {deskName}",
-                                    suppressInFullscreen: true);
+                                _osd.ShowNotification(
+                                    "\uE767",
+                                    wasDiscord ? "Call encerrada — Áudio restaurado" : "Jogo fechado — Áudio restaurado",
+                                    $"Saída: {deskName}",
+                                    OsdTone.Audio,
+                                    suppressInExclusiveFullscreen: true);
                             }
                         }
                     }
@@ -671,10 +701,12 @@ public partial class MainWindow : Window
                         if (_settings.Settings.EnableForensicBlackBox)
                             _forensics.StartSession(runningGame, _settings.Settings.WatchedGameProcesses);
                         UpdateGameModeUi();
-                        string ramInfo = res.RamFreedBytes > 10 * 1024 * 1024
-                            ? $" • +{SystemHealthService.FormatBytes(res.RamFreedBytes)} RAM"
-                            : "";
-                        _osd.ShowMessage("\uE7FC", $"Modo Game ON ({runningGame}){ramInfo}", suppressInFullscreen: true);
+                        _osd.ShowNotification(
+                            "\uE7FC",
+                            $"Modo Game ATIVO ({GetFriendlyGameName(runningGame)})",
+                            BuildGameModeServicesSubtitle(res),
+                            OsdTone.Success,
+                            suppressInExclusiveFullscreen: true);
                     }
                 }
                 else if (runningGame == null)
@@ -683,13 +715,18 @@ public partial class MainWindow : Window
                     if (_gameMode.IsActive && _gameMode.ActivatedAutomatically)
                     {
                         var report = _forensics.StopSession(saveReport: true);
-                        await Task.Run(() => _gameMode.Deactivate());
+                        var off = await Task.Run(() => _gameMode.Deactivate());
                         _autoStretchedForGame = null;
                         _manualNativeOverrideGame = null;
                         UpdateGameModeUi();
                         UpdateQuickStretchButtonUi();
                         if (report != null) ShowPostMatchReport(report);
-                        _osd.ShowMessage("\uE7FC", "Jogo encerrado — plano restaurado", suppressInFullscreen: true);
+                        _osd.ShowNotification(
+                            "\uE7FC",
+                            "Jogo encerrado — Modo Game desativado",
+                            $"Plano restaurado: {off.PowerPlanLabel}",
+                            OsdTone.Warning,
+                            suppressInExclusiveFullscreen: true);
                     }
                 }
             }
@@ -698,7 +735,7 @@ public partial class MainWindow : Window
                 _detectedGameTicks = 0;
             }
 
-            // 2. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo ou tela cheia ativa)
+            // 3. Agendador de limpeza automática (verifica no máximo a cada 30 min e NUNCA com jogo ou tela cheia ativa)
             if ((DateTime.UtcNow - _lastAutoCleanCheckUtc).TotalMinutes >= 30 && !_isCleaning && !_gameMode.IsActive && runningGame == null)
             {
                 bool anyFullscreen = await Task.Run(SystemHealthService.IsAnyFullscreenOrD3DGameActive);
@@ -734,7 +771,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== NAVEGAÇÃO 4 ABAS ====================
+    // ==================== NAVEGAÇÃO 5 ABAS ====================
 
     private void NavTab_Click(object sender, RoutedEventArgs e)
     {

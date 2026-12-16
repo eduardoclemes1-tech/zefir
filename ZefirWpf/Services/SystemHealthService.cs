@@ -39,7 +39,9 @@ public static class SystemHealthService
         "NahimicService", "NahimicSvc64", "DolbyDAX2API", "RtkAudUService64",
 
         // Overlays, áudio/gravação e drivers de periféricos (evita crash/tela preta em jogos)
-        "Discord", "DiscordPTB", "DiscordCanary", "obs64", "obs32", "MedalEncoder",
+        "Discord", "DiscordPTB", "DiscordCanary", "Vesktop", "ArmCord",
+        "TeamSpeak", "ts3client_win64", "ts3client_win32", "ts5client_win64",
+        "obs64", "obs32", "MedalEncoder",
         "Overwolf", "OverwolfBrowser", "RTSS", "MSIAfterburner",
         "SteelSeriesGG", "RazerCentral", "lghub_agent", "iCUE", "Mixers",
 

@@ -276,32 +276,6 @@ public static class BenchmarkAndXRayService
         return (avg, jitter, lossPct, samples);
     }
 
-    private static readonly string[] VirtualKeywords =
-    {
-        "vEthernet", "WSL", "Hyper-V", "Radmin", "Hamachi", "ZeroTier", "Tailscale",
-        "WireGuard", "TAP-", "Wintun", "VMware", "VirtualBox", "OpenVPN", "NordLynx",
-        "Cloudflare", "Bluetooth", "Virtual", "Pseudo"
-    };
-
     private static NetworkInterface? GetPrimaryPhysicalInterface()
-    {
-        try
-        {
-            var candidates = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n =>
-                    n.OperationalStatus == OperationalStatus.Up &&
-                    (n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
-                     n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
-                    !VirtualKeywords.Any(kw => $"{n.Name} {n.Description}".Contains(kw, StringComparison.OrdinalIgnoreCase)) &&
-                    n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork))
-                .ToList();
-
-            return candidates.FirstOrDefault(n => n.NetworkInterfaceType == NetworkInterfaceType.Ethernet)
-                   ?? candidates.FirstOrDefault();
-        }
-        catch
-        {
-            return null;
-        }
-    }
+        => SystemHelpers.GetPrimaryPhysicalNetworkInterface();
 }
