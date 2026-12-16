@@ -38,11 +38,11 @@ public partial class MainWindow
             var card = new Border
             {
                 Background = CreateFrozenBrush(_theme.CardBg),
-                BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(10, 7, 10, 7),
-                Margin = new Thickness(0, 0, 0, 5)
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(11, 8, 11, 8),
+                Margin = new Thickness(0, 0, 0, 6)
             };
 
             var grid = new Grid();

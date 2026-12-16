@@ -77,9 +77,9 @@ public sealed class OsdWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
 
-        _bgBrush = CreateFrozenBrush(Color.FromArgb(240, 22, 20, 32));
-        _accentBrush = CreateFrozenBrush(Color.FromRgb(139, 92, 246));
-        _borderSubtleBrush = CreateFrozenBrush(Color.FromArgb(120, 139, 92, 246));
+        _bgBrush = CreateFrozenBrush(Color.FromArgb(242, 22, 22, 26));
+        _accentBrush = CreateFrozenBrush(Color.FromRgb(0, 120, 212));
+        _borderSubtleBrush = CreateFrozenBrush(Color.FromArgb(120, 0, 120, 212));
 
         _toastStack = new StackPanel
         {
@@ -183,13 +183,13 @@ public sealed class OsdWindow : Window
         Color toneColor = tone switch
         {
             OsdTone.Success => Color.FromRgb(16, 185, 129),
-            OsdTone.Stretch => Color.FromRgb(167, 139, 250),
+            OsdTone.Stretch => _accentBrush.Color,
             OsdTone.Audio => Color.FromRgb(56, 189, 248),
             OsdTone.Warning => Color.FromRgb(251, 191, 36),
             _ => _accentBrush.Color
         };
         var stripeBrush = CreateFrozenBrush(toneColor);
-        var cardBorderBrush = CreateFrozenBrush(Color.FromArgb(140, toneColor.R, toneColor.G, toneColor.B));
+        var cardBorderBrush = CreateFrozenBrush(Color.FromArgb(64, 255, 255, 255));
 
         var iconText = new TextBlock
         {
@@ -235,8 +235,9 @@ public sealed class OsdWindow : Window
         var leftStripe = new Border
         {
             Width = 3,
+            CornerRadius = new CornerRadius(2),
             Background = stripeBrush,
-            Margin = new Thickness(0, 0, 10, 0)
+            Margin = new Thickness(7, 2, 10, 2)
         };
         Grid.SetColumn(leftStripe, 0);
         Grid.SetColumn(iconText, 1);
@@ -250,6 +251,7 @@ public sealed class OsdWindow : Window
             Background = _bgBrush,
             BorderBrush = cardBorderBrush,
             BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(0, 8, 13, 8),
             Margin = new Thickness(0, 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right,

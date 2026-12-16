@@ -2,6 +2,15 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [3.2.0] — 2026-12-16
+- **✨ Novo Visual Windows 11 Fluent Grafite (100% Adaptado à Cor do Sistema Operacional):**
+  - **Sincronização total com a cor do Windows em tempo real (`WindowsThemeService`):** lê automaticamente a cor de destaque do Windows (`AccentColor` / fallback `ColorizationColor`), gera toda a paleta de acentos (`Accent`, `AccentHover`, `AccentSoft`, `AccentBorder`, `AccentText`) e calcula automaticamente o contraste de texto (`AccentOnFill` branco ou grafite escuro por luminância) — se você trocar a cor nas Configurações do Windows, o Zefir acompanha na hora sem reiniciar!
+  - **Superfícies grafite limpas e sem poluição visual:** removidas todas as cores fixas/arco-íris e fundos tingidos; cards uniformes com `CornerRadius` consistente, bordas hairline sutis, inputs escuros (`DarkTextBoxStyle`) e preservação total de `ACCENT_ENABLE_BLURBEHIND (3)` com zero `DropShadowEffect` (144Hz–240Hz 100% fluido).
+  - **Ícones monocromáticos nativos (`Segoe MDL2 Assets`) & Abas com indicador Underline:** navegação superior limpa substituindo emojis coloridos por glifos vetoriais nativos do Windows e sublinhado dinâmico na cor do SO.
+  - **Cards Retráteis (Accordion) na aba `Turbo`:** `Auto-Stretch`, `Troca Automática de Áudio` e `Saturação (Auto-Vibrance)` agora começam recolhidos exibindo bolinha de status + resumo ao vivo no cabeçalho (ex.: `Ativo · Valorant (1440×1080)`, `Ativo · Jogos + Calls`, `Ativo em jogos · 75%`), expandindo em 1 clique para configurar sem poluir a tela inicial.
+  - **OSD refinado (`OsdWindow`):** cartões arredondados grafite neutros usando a cor do Windows para acentos/resolução.
+- **✅ Testes Automatizados (xUnit) ativos no GitHub Actions:** `dotnet test Zefir.Tests/Zefir.Tests.csproj -c Release` integrado ao `.github/workflows/build-windows.yml` antes de cada publicação de `Zefir.exe`, incluindo testes da nova paleta dinâmica `WindowsThemeService.BuildPalette`.
+
 ## [3.1.0] — 2026-12-16
 - **🧪 Suite de Testes Automatizados no CI (`Zefir.Tests` — xUnit):** novo projeto de testes unitários rodando automaticamente no GitHub Actions (`dotnet test`) **antes** de compilar o `Zefir.exe`, blindando matemática de sensibilidade (`cm/360°`, `MDH 0%`, anti *pixel skipping*, PSA), parser de atalhos, Auto-Stretch, catálogo & conversão de Auto-Vibrance (NVIDIA/AMD), persistência case-insensitive do `SettingsService`, priorização de perfis no `GameModeService`, lista de proteção anti-cheat e detector Bluetooth HFP. *(Zero dependência NuGet adicionada ao `Zefir.exe` final!)*
 - **⚡ Teste de Tempo de Reação (ms) (`ReactionTestWindow`):** novo teste local de 5 rodadas na aba `🎯 Mira` com precisão sub-milissegundo via `Stopwatch` (zero hook global, 0% risco anti-ban), medindo **Média**, **Melhor**, **P95**, **Variação**, detecção de clique antecipado e botão **Copiar Resultado**.

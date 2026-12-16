@@ -274,4 +274,22 @@ public class SettingsAndGameModeTests
         Assert.Equal("2d 3h", SystemHealthService.FormatUptime(new TimeSpan(2, 3, 15, 0)));
         Assert.Equal("45m", SystemHealthService.FormatUptime(TimeSpan.FromMinutes(45)));
     }
+
+    [Fact]
+    public void WindowsThemeService_BuildPalette_AdaptsContrastAndGlassAlphaToSystemAccent()
+    {
+        // Cor escura (Windows 11 Blue) -> texto branco sobre accent
+        var darkAccent = System.Windows.Media.Color.FromRgb(0, 120, 212);
+        var glassPalette = WindowsThemeService.BuildPalette(darkAccent, transparentGlass: true);
+        var opaquePalette = WindowsThemeService.BuildPalette(darkAccent, transparentGlass: false);
+
+        Assert.Equal(System.Windows.Media.Colors.White, glassPalette.AccentOnFill);
+        Assert.True(opaquePalette.HeaderBand.A > glassPalette.HeaderBand.A);
+        Assert.True(opaquePalette.CardBg.A > glassPalette.CardBg.A);
+
+        // Cor clara (Amarelo / Ciano claro no Windows) -> texto escuro legível sobre accent
+        var brightAccent = System.Windows.Media.Color.FromRgb(250, 220, 60);
+        var brightPalette = WindowsThemeService.BuildPalette(brightAccent, transparentGlass: true);
+        Assert.True(brightPalette.AccentOnFill.R < 40 && brightPalette.AccentOnFill.G < 40);
+    }
 }

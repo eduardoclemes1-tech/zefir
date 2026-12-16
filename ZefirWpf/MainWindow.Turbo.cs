@@ -62,6 +62,7 @@ public partial class MainWindow
         {
             ToggleGameModeBtn.Content = "Modo Game ATIVO — Desativar e Restaurar";
             ToggleGameModeBtn.Background = EmeraldBrush;
+            ToggleGameModeBtn.Foreground = Brushes.White;
             GameStatusGlyph.Foreground = EmeraldBrush;
             GameModeCard.BorderBrush = EmeraldBrush;
             PowerPlanText.Text = !string.IsNullOrEmpty(_gameMode.ActiveGameProcessName)
@@ -72,8 +73,9 @@ public partial class MainWindow
         {
             ToggleGameModeBtn.Content = "Ativar Modo Game";
             ToggleGameModeBtn.Background = CreateFrozenBrush(_theme.Accent);
+            ToggleGameModeBtn.Foreground = AccentForegroundBrush();
             GameStatusGlyph.Foreground = MutedTextBrush;
-            GameModeCard.BorderBrush = CreateFrozenBrush(Color.FromArgb(46, 255, 255, 255));
+            GameModeCard.BorderBrush = CreateFrozenBrush(_theme.CardBorder);
             PowerPlanText.Text = $"Plano atual: {_gameMode.GetActivePowerPlanName()}";
         }
         UpdateScenarioButtons();
@@ -83,14 +85,45 @@ public partial class MainWindow
     {
         var buttons = new[] { ScenarioCompetitiveBtn, ScenarioStreamerBtn, ScenarioFocusBtn, ScenarioSilentBtn };
         var activeBg = CreateFrozenBrush(_theme.Accent);
-        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+        var activeFg = AccentForegroundBrush();
+        var inactiveBg = BadgeBgBrush;
         string cur = _gameMode.ActiveScenario;
 
         foreach (var b in buttons)
         {
             bool active = string.Equals(b.Tag as string, cur, StringComparison.OrdinalIgnoreCase);
             b.Background = active ? activeBg : inactiveBg;
+            b.Foreground = active ? activeFg : PrimaryTextBrush;
         }
+    }
+
+    // ==================== CARDS RETRÁTEIS (ACCORDIONS DA ABA TURBO) ====================
+
+    private void StretchAccordionBtn_Click(object sender, RoutedEventArgs e)
+        => SetStretchAccordionExpanded(StretchAccordionBody.Visibility != Visibility.Visible);
+
+    private void SetStretchAccordionExpanded(bool expanded)
+    {
+        StretchAccordionBody.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        StretchAccordionChevron.Text = expanded ? "\uE70E" : "\uE70D";
+    }
+
+    private void AudioAccordionBtn_Click(object sender, RoutedEventArgs e)
+        => SetAudioAccordionExpanded(AudioAccordionBody.Visibility != Visibility.Visible);
+
+    private void SetAudioAccordionExpanded(bool expanded)
+    {
+        AudioAccordionBody.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        AudioAccordionChevron.Text = expanded ? "\uE70E" : "\uE70D";
+    }
+
+    private void VibranceAccordionBtn_Click(object sender, RoutedEventArgs e)
+        => SetVibranceAccordionExpanded(VibranceAccordionBody.Visibility != Visibility.Visible);
+
+    private void SetVibranceAccordionExpanded(bool expanded)
+    {
+        VibranceAccordionBody.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        VibranceAccordionChevron.Text = expanded ? "\uE70E" : "\uE70D";
     }
 
     private async void ScenarioBtn_Click(object sender, RoutedEventArgs e)
@@ -328,11 +361,21 @@ public partial class MainWindow
         {
             ActiveAutoStretchSummaryText.Text = $"✓ Auto-Stretch ativo: {string.Join(", ", activeEntries)}";
             ActiveAutoStretchSummaryText.Foreground = EmeraldBrush;
+            StretchAccordionDot.Fill = EmeraldBrush;
+            StretchAccordionStatusText.Text = DisplayStretchService.IsStretched
+                ? $"Esticado agora · {DisplayStretchService.ActiveStretchLabel}"
+                : $"Ativo · {activeEntries[0]}{(activeEntries.Count > 1 ? $" (+{activeEntries.Count - 1})" : "")}";
+            StretchAccordionStatusText.Foreground = SecondaryTextBrush;
         }
         else
         {
-            ActiveAutoStretchSummaryText.Text = "⚠️ Nenhum jogo vinculado ainda — escolha o jogo, a resolução e clique em Ativar.";
+            ActiveAutoStretchSummaryText.Text = "Nenhum jogo vinculado ainda — escolha o jogo, a resolução e clique em Ativar.";
             ActiveAutoStretchSummaryText.Foreground = AmberBrush;
+            StretchAccordionDot.Fill = DisplayStretchService.IsStretched ? EmeraldBrush : InactiveDotBrush;
+            StretchAccordionStatusText.Text = DisplayStretchService.IsStretched
+                ? $"Esticado agora · {DisplayStretchService.ActiveStretchLabel}"
+                : "Inativo · Padrão do monitor";
+            StretchAccordionStatusText.Foreground = MutedTextBrush;
         }
 
         if (_displayModes.Count == 0)
@@ -353,16 +396,19 @@ public partial class MainWindow
         {
             QuickStretchBindBtn.Content = "Ativar";
             QuickStretchBindBtn.Background = CreateFrozenBrush(_theme.Accent);
+            QuickStretchBindBtn.Foreground = AccentForegroundBrush();
         }
         else if (boundKey.Equals(mode.Key, StringComparison.OrdinalIgnoreCase))
         {
             QuickStretchBindBtn.Content = "Desativar";
             QuickStretchBindBtn.Background = EmeraldBrush;
+            QuickStretchBindBtn.Foreground = Brushes.White;
         }
         else
         {
             QuickStretchBindBtn.Content = "Atualizar";
             QuickStretchBindBtn.Background = CreateFrozenBrush(_theme.Accent);
+            QuickStretchBindBtn.Foreground = AccentForegroundBrush();
         }
 
         RefreshStretchReadinessUi(forceShow: false);
@@ -1043,6 +1089,25 @@ public partial class MainWindow
             VibrancePreviewBtn.Content = DisplayVibranceService.IsBoosted
                 ? "Restaurar (50%)"
                 : "Testar agora";
+
+            bool vibActive = s.AutoVibranceEnabled || DisplayVibranceService.IsBoosted;
+            VibranceAccordionDot.Fill = vibActive ? EmeraldBrush : InactiveDotBrush;
+            string presetTag = match != null ? match.Name : "Personalizado";
+            if (DisplayVibranceService.IsBoosted)
+            {
+                VibranceAccordionStatusText.Text = $"Aplicado agora · {pct}% ({presetTag})";
+                VibranceAccordionStatusText.Foreground = SecondaryTextBrush;
+            }
+            else if (s.AutoVibranceEnabled)
+            {
+                VibranceAccordionStatusText.Text = $"Ativo em jogos · {pct}% ({presetTag})";
+                VibranceAccordionStatusText.Foreground = SecondaryTextBrush;
+            }
+            else
+            {
+                VibranceAccordionStatusText.Text = $"Inativo · {pct}% ({presetTag})";
+                VibranceAccordionStatusText.Foreground = MutedTextBrush;
+            }
         }
         finally
         {
@@ -1252,11 +1317,11 @@ public partial class MainWindow
 
                 var itemBorder = new Border
                 {
-                    Background = CreateFrozenBrush(Color.FromArgb(90, 18, 16, 28)),
-                    BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                    Background = CreateFrozenBrush(_theme.CardSubBg),
+                    BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
-                    Padding = new Thickness(8, 6, 8, 6),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(9, 6, 9, 6),
                     Margin = new Thickness(0, 0, 0, 4)
                 };
 
@@ -1338,11 +1403,11 @@ public partial class MainWindow
             {
                 var rowBorder = new Border
                 {
-                    Background = CreateFrozenBrush(Color.FromArgb(90, 18, 16, 28)),
-                    BorderBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255)),
+                    Background = CreateFrozenBrush(_theme.CardSubBg),
+                    BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
-                    Padding = new Thickness(8, 5, 8, 5),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(9, 6, 9, 6),
                     Margin = new Thickness(0, 0, 0, 4)
                 };
 

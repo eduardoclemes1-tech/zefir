@@ -31,11 +31,11 @@ public partial class MainWindow
             var card = new Border
             {
                 Background = CreateFrozenBrush(_theme.CardBg),
-                BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(10, 7, 10, 7),
-                Margin = new Thickness(0, 0, 0, 5)
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(11, 8, 11, 8),
+                Margin = new Thickness(0, 0, 0, 6)
             };
 
             var grid = new Grid();
@@ -138,11 +138,13 @@ public partial class MainWindow
     {
         var buttons = new[] { AdvFilterAllBtn, AdvFilterHwBtn, AdvFilterGpoBtn, AdvFilterMaintBtn };
         var activeBg = CreateFrozenBrush(_theme.Accent);
-        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+        var activeFg = AccentForegroundBrush();
+        var inactiveBg = BadgeBgBrush;
         foreach (var b in buttons)
         {
             bool active = string.Equals(b.Tag as string, _advancedFilter, StringComparison.OrdinalIgnoreCase);
             b.Background = active ? activeBg : inactiveBg;
+            b.Foreground = active ? activeFg : PrimaryTextBrush;
         }
     }
 
@@ -178,11 +180,11 @@ public partial class MainWindow
         {
             var card = new Border
             {
-                Background = CreateFrozenBrush(Color.FromArgb(140, 26, 20, 34)),
-                BorderBrush = CreateFrozenBrush(Color.FromArgb(48, 251, 191, 36)),
+                Background = CreateFrozenBrush(_theme.CardSubBg),
+                BorderBrush = CreateFrozenBrush(Color.FromArgb(56, 251, 191, 36)),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(9, 7, 9, 7),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 7, 10, 7),
                 Margin = new Thickness(0, 0, 0, 5)
             };
 

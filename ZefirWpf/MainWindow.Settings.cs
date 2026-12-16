@@ -435,13 +435,13 @@ public partial class MainWindow
 
             var chip = new Border
             {
-                Background = isSelected ? CreateFrozenBrush(Color.FromArgb(95, _theme.Accent.R, _theme.Accent.G, _theme.Accent.B)) : BadgeBgBrush,
+                Background = isSelected ? CreateFrozenBrush(_theme.AccentSoft) : BadgeBgBrush,
                 BorderBrush = isSelected || hasCustomProfile
-                    ? CreateFrozenBrush(_theme.Accent)
-                    : CreateFrozenBrush(Color.FromArgb(40, 255, 255, 255)),
+                    ? CreateFrozenBrush(_theme.AccentBorder)
+                    : CreateFrozenBrush(_theme.CardBorder),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(6, 2, 4, 2),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(7, 2.5, 5, 2.5),
                 Margin = new Thickness(0, 0, 4, 4)
             };
 
@@ -615,11 +615,11 @@ public partial class MainWindow
             {
                 var rowBorder = new Border
                 {
-                    Background = CreateFrozenBrush(Color.FromArgb(90, 18, 16, 28)),
-                    BorderBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255)),
+                    Background = CreateFrozenBrush(_theme.CardSubBg),
+                    BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
-                    Padding = new Thickness(7, 5, 7, 5),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(8, 6, 8, 6),
                     Margin = new Thickness(0, 0, 0, 4)
                 };
 
@@ -828,12 +828,14 @@ public partial class MainWindow
     {
         var buttons = new[] { Thresh250Btn, Thresh500Btn, Thresh1024Btn, Thresh2048Btn };
         var activeBg = CreateFrozenBrush(_theme.Accent);
-        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+        var activeFg = AccentForegroundBrush();
+        var inactiveBg = BadgeBgBrush;
 
         foreach (var b in buttons)
         {
             bool active = int.TryParse(b.Tag as string, out int val) && val == _settings.Settings.AutoCleanThresholdMb;
             b.Background = active ? activeBg : inactiveBg;
+            b.Foreground = active ? activeFg : PrimaryTextBrush;
         }
     }
 

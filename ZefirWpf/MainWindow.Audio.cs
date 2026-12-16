@@ -37,11 +37,48 @@ public partial class MainWindow
         return res;
     }
 
+    private void UpdateAudioAccordionSummaryUi()
+    {
+        var s = _settings.Settings;
+        bool onGames = s.AutoAudioSwitchEnabled;
+        bool onCalls = s.AutoAudioSwitchOnDiscordCall;
+        bool active = onGames || onCalls;
+
+        AudioAccordionDot.Fill = active ? EmeraldBrush : InactiveDotBrush;
+        if (_lastDiscordCallDetected && onCalls)
+        {
+            string appLabel = string.IsNullOrWhiteSpace(_lastVoiceCallAppLabel) ? "Discord" : _lastVoiceCallAppLabel;
+            AudioAccordionStatusText.Text = $"Em call ({appLabel}) · Fone ativo";
+            AudioAccordionStatusText.Foreground = EmeraldBrush;
+        }
+        else if (onGames && onCalls)
+        {
+            AudioAccordionStatusText.Text = "Ativo · Jogos + Calls";
+            AudioAccordionStatusText.Foreground = SecondaryTextBrush;
+        }
+        else if (onGames)
+        {
+            AudioAccordionStatusText.Text = "Ativo · Jogos";
+            AudioAccordionStatusText.Foreground = SecondaryTextBrush;
+        }
+        else if (onCalls)
+        {
+            AudioAccordionStatusText.Text = "Ativo · Calls (Discord/TS)";
+            AudioAccordionStatusText.Foreground = SecondaryTextBrush;
+        }
+        else
+        {
+            AudioAccordionStatusText.Text = "Inativo";
+            AudioAccordionStatusText.Foreground = MutedTextBrush;
+        }
+    }
+
     private void UpdateDiscordAudioStatusUi()
     {
         if (!_settings.Settings.AutoAudioSwitchOnDiscordCall)
         {
             DiscordAudioStatusText.Visibility = Visibility.Collapsed;
+            UpdateAudioAccordionSummaryUi();
             return;
         }
 
@@ -49,14 +86,15 @@ public partial class MainWindow
         if (_lastDiscordCallDetected)
         {
             string appLabel = string.IsNullOrWhiteSpace(_lastVoiceCallAppLabel) ? "Discord" : _lastVoiceCallAppLabel;
-            DiscordAudioStatusText.Text = $"🎙️ Call no {appLabel} detectada — fone ativo";
+            DiscordAudioStatusText.Text = $"Call no {appLabel} detectada — fone ativo";
             DiscordAudioStatusText.Foreground = EmeraldBrush;
         }
         else
         {
-            DiscordAudioStatusText.Text = "💡 No Discord/TeamSpeak, deixe Saída/Entrada em 'Padrão'.";
+            DiscordAudioStatusText.Text = "No Discord/TeamSpeak, deixe Saída/Entrada em 'Padrão'.";
             DiscordAudioStatusText.Foreground = MutedTextBrush;
         }
+        UpdateAudioAccordionSummaryUi();
     }
 
     private void UpdateBluetoothMicWarningUi()
@@ -142,6 +180,7 @@ public partial class MainWindow
 
             AudioSwitchHintText.Visibility = playback.Count <= 1 ? Visibility.Visible : Visibility.Collapsed;
             UpdateBluetoothMicWarningUi();
+            UpdateAudioAccordionSummaryUi();
         }
         finally
         {
@@ -208,6 +247,7 @@ public partial class MainWindow
         _manualAudioOverrideReason = null;
         _audioRestoreGraceTicks = 0;
         _settings.SaveSettings();
+        UpdateAudioAccordionSummaryUi();
 
         if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
         {

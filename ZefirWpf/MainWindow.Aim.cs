@@ -83,18 +83,26 @@ public partial class MainWindow
         AimSubAdvancedPanel.Visibility = _aimSubTab == "advanced" ? Visibility.Visible : Visibility.Collapsed;
 
         var activeBg = CreateFrozenBrush(_theme.Accent);
+        var activeFg = AccentForegroundBrush();
         var inactiveBg = BadgeBgBrush;
         AimSubEasyBtn.Background = _aimSubTab == "easy" ? activeBg : inactiveBg;
+        AimSubEasyBtn.Foreground = _aimSubTab == "easy" ? activeFg : PrimaryTextBrush;
         AimSubConvertBtn.Background = _aimSubTab == "convert" ? activeBg : inactiveBg;
+        AimSubConvertBtn.Foreground = _aimSubTab == "convert" ? activeFg : PrimaryTextBrush;
         AimSubAdvancedBtn.Background = _aimSubTab == "advanced" ? activeBg : inactiveBg;
+        AimSubAdvancedBtn.Foreground = _aimSubTab == "advanced" ? activeFg : PrimaryTextBrush;
 
         var modeActiveBg = CreateFrozenBrush(_theme.Accent);
         PsaModeCurrentSensBtn.Background = _psaStartFromCurrentSens ? modeActiveBg : inactiveBg;
+        PsaModeCurrentSensBtn.Foreground = _psaStartFromCurrentSens ? activeFg : PrimaryTextBrush;
         PsaModeMousepadBtn.Background = !_psaStartFromCurrentSens ? modeActiveBg : inactiveBg;
+        PsaModeMousepadBtn.Foreground = !_psaStartFromCurrentSens ? activeFg : PrimaryTextBrush;
         PsaMousepadRow.Visibility = _psaStartFromCurrentSens ? Visibility.Collapsed : Visibility.Visible;
 
         AimModeCm360Btn.Background = _aimConversionMode == "cm360" ? modeActiveBg : inactiveBg;
+        AimModeCm360Btn.Foreground = _aimConversionMode == "cm360" ? activeFg : PrimaryTextBrush;
         AimModeMdh0Btn.Background = _aimConversionMode == "mdh0" ? modeActiveBg : inactiveBg;
+        AimModeMdh0Btn.Foreground = _aimConversionMode == "mdh0" ? activeFg : PrimaryTextBrush;
     }
 
     private void RefreshMouseAuditUi()
@@ -582,6 +590,7 @@ public partial class MainWindow
         _selectedQuickStretchGameKey = game.ProcessName;
         PopulateStretchCombos();
         UpdateQuickStretchButtonUi();
+        SetStretchAccordionExpanded(true);
         SwitchTab("turbo");
     }
 

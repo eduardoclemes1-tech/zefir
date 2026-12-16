@@ -59,11 +59,11 @@ public partial class MainWindow
             var card = new Border
             {
                 Background = CreateFrozenBrush(_theme.CardBg),
-                BorderBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255)),
+                BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(10, 7, 10, 7),
-                Margin = new Thickness(0, 0, 0, 5)
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(11, 8, 11, 8),
+                Margin = new Thickness(0, 0, 0, 6)
             };
 
             var grid = new Grid();
@@ -262,11 +262,11 @@ public partial class MainWindow
             {
                 var rowBorder = new Border
                 {
-                    Background = CreateFrozenBrush(Color.FromArgb(90, 18, 16, 28)),
-                    BorderBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255)),
+                    Background = CreateFrozenBrush(_theme.CardSubBg),
+                    BorderBrush = CreateFrozenBrush(_theme.CardBorder),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
-                    Padding = new Thickness(7, 5, 7, 5),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(8, 6, 8, 6),
                     Margin = new Thickness(0, 0, 0, 4)
                 };
 
@@ -362,12 +362,14 @@ public partial class MainWindow
 
         var buttons = new[] { AutoOffBtn, AutoStartupBtn, AutoDailyBtn, AutoThresholdBtn };
         var activeBg = CreateFrozenBrush(_theme.Accent);
-        var inactiveBg = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+        var activeFg = AccentForegroundBrush();
+        var inactiveBg = BadgeBgBrush;
 
         foreach (var b in buttons)
         {
             bool active = string.Equals(b.Tag as string, _settings.Settings.AutoCleanMode, StringComparison.OrdinalIgnoreCase);
             b.Background = active ? activeBg : inactiveBg;
+            b.Foreground = active ? activeFg : PrimaryTextBrush;
         }
     }
 

@@ -21,12 +21,15 @@ public partial class MainWindow : Window
     private const double BaseWindowWidth = 404;
     private const double BaseWindowHeight = 560;
 
-    private static readonly SolidColorBrush PrimaryTextBrush = CreateFrozenBrush(Color.FromRgb(244, 244, 248));
-    private static readonly SolidColorBrush SecondaryTextBrush = CreateFrozenBrush(Color.FromRgb(208, 204, 224));
-    private static readonly SolidColorBrush MutedTextBrush = CreateFrozenBrush(Color.FromRgb(142, 138, 166));
+    private static readonly SolidColorBrush PrimaryTextBrush = CreateFrozenBrush(Color.FromRgb(242, 242, 245));
+    private static readonly SolidColorBrush SecondaryTextBrush = CreateFrozenBrush(Color.FromRgb(200, 200, 212));
+    private static readonly SolidColorBrush MutedTextBrush = CreateFrozenBrush(Color.FromRgb(154, 154, 166));
+    private static readonly SolidColorBrush InactiveDotBrush = CreateFrozenBrush(Color.FromRgb(110, 110, 122));
     private static readonly SolidColorBrush EmeraldBrush = CreateFrozenBrush(Color.FromRgb(16, 185, 129));
     private static readonly SolidColorBrush AmberBrush = CreateFrozenBrush(Color.FromRgb(251, 191, 36));
-    private static readonly SolidColorBrush BadgeBgBrush = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+    private static readonly SolidColorBrush BadgeBgBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
+
+    private SolidColorBrush AccentForegroundBrush() => CreateFrozenBrush(_theme.AccentOnFill);
 
     private static SolidColorBrush CreateFrozenBrush(Color c)
     {
@@ -300,11 +303,29 @@ public partial class MainWindow : Window
     private void ApplyTheme()
     {
         var accentBrush = CreateFrozenBrush(_theme.Accent);
+        var accentHoverBrush = CreateFrozenBrush(_theme.AccentHover);
+        var accentSoftBrush = CreateFrozenBrush(_theme.AccentSoft);
+        var accentBorderBrush = CreateFrozenBrush(_theme.AccentBorder);
+        var accentTextBrush = CreateFrozenBrush(_theme.AccentText);
+        var accentOnFillBrush = CreateFrozenBrush(_theme.AccentOnFill);
+        var cardBrush = CreateFrozenBrush(_theme.CardBg);
+        var subCardBrush = CreateFrozenBrush(_theme.CardSubBg);
+        var cardBorderBrush = CreateFrozenBrush(_theme.CardBorder);
+
         var headerBrush = CreateFrozenBrush(_theme.HeaderBand);
         var listBrush = CreateFrozenBrush(_theme.ListBand);
         var borderBrush = CreateFrozenBrush(_theme.PanelBorder);
 
-        System.Windows.Application.Current.Resources["AccentBrush"] = accentBrush;
+        var res = System.Windows.Application.Current.Resources;
+        res["AccentBrush"] = accentBrush;
+        res["AccentHoverBrush"] = accentHoverBrush;
+        res["AccentSoftBrush"] = accentSoftBrush;
+        res["AccentBorderBrush"] = accentBorderBrush;
+        res["AccentTextBrush"] = accentTextBrush;
+        res["AccentOnFillBrush"] = accentOnFillBrush;
+        res["SurfaceCardBrush"] = cardBrush;
+        res["SurfaceSubCardBrush"] = subCardBrush;
+        res["SurfaceBorderBrush"] = cardBorderBrush;
 
         RootBorder.BorderBrush = borderBrush;
         HeaderBand.Background = headerBrush;
@@ -321,6 +342,9 @@ public partial class MainWindow : Window
         UpdateAutoCleanButtons();
         UpdateThresholdButtons();
         UpdateGameModeUi();
+        UpdateAimSubTabUi();
+        UpdateAdvancedFilterButtons();
+        UpdateQuickStretchButtonUi();
 
         if (IsLoaded)
         {
@@ -895,12 +919,13 @@ public partial class MainWindow : Window
     private void UpdateNavStyles()
     {
         var tabs = new[] { NavTurboBtn, NavAimBtn, NavCleanBtn, NavBootBtn, NavTweaksBtn };
-        var activeBg = CreateFrozenBrush(_theme.Accent);
+        var accentBrush = CreateFrozenBrush(_theme.Accent);
 
         foreach (var btn in tabs)
         {
             bool active = string.Equals(btn.Tag as string, _activeTab, StringComparison.OrdinalIgnoreCase);
-            btn.Background = active ? activeBg : Brushes.Transparent;
+            btn.Background = Brushes.Transparent;
+            btn.BorderBrush = active ? accentBrush : Brushes.Transparent;
             btn.Foreground = active ? PrimaryTextBrush : MutedTextBrush;
         }
     }
