@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [3.1.0] — 2026-12-16
+- **🧪 Suite de Testes Automatizados no CI (`Zefir.Tests` — xUnit):** novo projeto de testes unitários rodando automaticamente no GitHub Actions (`dotnet test`) **antes** de compilar o `Zefir.exe`, blindando matemática de sensibilidade (`cm/360°`, `MDH 0%`, anti *pixel skipping*, PSA), parser de atalhos, Auto-Stretch, catálogo & conversão de Auto-Vibrance (NVIDIA/AMD), persistência case-insensitive do `SettingsService`, priorização de perfis no `GameModeService`, lista de proteção anti-cheat e detector Bluetooth HFP. *(Zero dependência NuGet adicionada ao `Zefir.exe` final!)*
+- **⚡ Teste de Tempo de Reação (ms) (`ReactionTestWindow`):** novo teste local de 5 rodadas na aba `🎯 Mira` com precisão sub-milissegundo via `Stopwatch` (zero hook global, 0% risco anti-ban), medindo **Média**, **Melhor**, **P95**, **Variação**, detecção de clique antecipado e botão **Copiar Resultado**.
+- **📋 Copiar Diagnóstico Completo do PC (1 clique):** novo botão **Copiar** no card *Check-up Gamer* da aba `⚡ Turbo`, gerando um relatório estruturado com versão do Zefir, uptime, monitor/Hz, backend GPU Vibrance, RAM/Disco, plano de energia, mouse `6/11`, áudio padrão, automações ativas e resumo do Check-up Gamer.
+
 ## [3.0.0] — 2026-12-16
 - **🎨 Auto-Vibrance / Saturação de Cores por Jogo + Catálogo Pro Players (`DisplayVibranceService`):**
   - 100% nativo via API oficial já instalada pelo driver da GPU — **NVIDIA (`nvapi64.dll` `NvAPI_GetDVCInfoEx` / `NvAPI_SetDVCLevelEx`)** e **AMD Radeon (`atiadlxx.dll` `ADL_Display_Color_Set`)**, **zero injeção em jogos, 0% risco anti-ban**.

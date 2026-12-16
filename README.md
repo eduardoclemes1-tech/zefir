@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-v3.0.0-8B5CF6)
+![Version](https://img.shields.io/badge/version-v3.1.0-8B5CF6)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![.NET 8](https://img.shields.io/badge/.NET_8-WPF_Native-512BD4?logo=dotnet&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
@@ -33,7 +33,7 @@ Escolha a opção que preferir (sempre baixa a versão mais recente):
 |---|---|---|
 | [**`GUIA_COMPLETO.md`**](GUIA_COMPLETO.md) | Usuários | Checklist de 5 minutos, explicação de cada aba/botão e FAQ de solução rápida |
 | [**`docs/ARQUITETURA_E_SEGURANCA.md`**](docs/ARQUITETURA_E_SEGURANCA.md) | Desenvolvedores & Curiosos | Mapa de todos os serviços, APIs Win32/COM, ponte `Zefir ↔ Mixers` e matriz anti-cheat |
-| [**`CHANGELOG.md`**](CHANGELOG.md) | Todos | Histórico detalhado de cada versão (`v1.0.0` até `v3.0.0`) |
+| [**`CHANGELOG.md`**](CHANGELOG.md) | Todos | Histórico detalhado de cada versão (`v1.0.0` até `v3.1.0`) |
 | [**`IA_MEMORY.md`**](IA_MEMORY.md) | Manutenção & IA | Memória técnica, regras de ouro e histórico consolidado do projeto |
 
 ---
@@ -48,7 +48,7 @@ O **Zefir** foi construído para **nunca comprometer sua conta, seus jogos nem a
 
 ---
 
-## ✨ Os 5 Módulos do Zefir (`v3.0.0`)
+## ✨ Os 5 Módulos do Zefir (`v3.1.0`)
 
 ### ⚡ 1. Turbo, Auto-Stretch, Áudio Automático, Auto-Vibrance & Auto-ISLC
 - **🖥️ Auto-Stretch Real por Jogo (FPS):** no topo da aba Turbo, com **4 resoluções pré-definidas em 1 clique** (`Nativa`, `4:3 Nítida`, `4:3 Clássica Pro`, `Ultra Esticada`), seletor de jogo, teste seguro de **10 segundos** (reversão automática), **Atalho Global (Esticada ↔ Nativa)**, **Verificador de Prontidão Valorant (`GameUserSettings.ini`) & CS2 (`cs2_video.txt`)** (somente leitura) e restauração **somente ao fechar o jogo** (Alt+Tab instantâneo sem piscar em Janela Sem Borda).

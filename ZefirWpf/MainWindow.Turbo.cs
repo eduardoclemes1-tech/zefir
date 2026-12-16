@@ -1177,6 +1177,60 @@ public partial class MainWindow
         await RunCleanAsync(silentOsd: false);
     }
 
+    private async void CopyDiagnosticBtn_Click(object sender, RoutedEventArgs e)
+    {
+        CopyDiagnosticBtn.IsEnabled = false;
+        CopyDiagnosticBtn.Content = "...";
+        try
+        {
+            string report = await Task.Run(() =>
+            {
+                var health = SystemHealthService.GetHealthSnapshot();
+                var checks = SystemDiagnosticsService.RunGamerCheckup();
+                var (ptrSpeed, accelOn) = RawMouseLabService.AuditWindowsMouseSettings();
+                var defAudio = AudioSwitchService.GetDefaultPlaybackDevice();
+                var defMic = AudioSwitchService.GetDefaultCaptureDevice();
+                var s = _settings.Settings;
+
+                var lines = new List<string>
+                {
+                    $"=== Zefir v{App.AppVersion} — Diagnóstico do PC ===",
+                    $"Data: {DateTime.Now:dd/MM/yyyy HH:mm} | Admin: {(WindowsThemeService.IsRunningAsAdmin() ? "Sim" : "Não")} | Uptime: {SystemHealthService.FormatUptime(health.Uptime)}",
+                    $"Monitor: {DisplayStretchService.GetCurrentModeLabel()} | GPU Vibrance: {DisplayVibranceService.GetBackendLabel()}",
+                    $"RAM: {health.RamUsedGb:0.1} / {health.RamTotalGb:0.1} GB ({health.RamUsedPercent}%) | Disco C:\\: {health.DiskFreeGb:0.1} GB livres ({health.DiskUsedPercent}%)",
+                    $"Plano de Energia: {_gameMode.GetActivePowerPlanName()} | Modo Game: {(_gameMode.IsActive ? "ATIVO" : "OFF")}",
+                    $"Mouse Windows: {(ptrSpeed == 10 ? "6/11 (1:1 OK)" : $"{ptrSpeed}/20")} | Aceleração: {(accelOn ? "LIGADA" : "OFF")}",
+                    $"Áudio Padrão: {defAudio?.Name ?? "N/A"} | Mic Padrão: {defMic?.Name ?? "N/A"}",
+                    $"Automações: Auto-Stretch={(string.IsNullOrWhiteSpace(s.DefaultAutoStretchResolution) && s.GameProfiles.Values.All(p => string.IsNullOrWhiteSpace(p.StretchResolution)) ? "OFF" : "ON")} | Auto-Vibrance={(s.AutoVibranceEnabled ? $"{s.AutoVibrancePercent}%" : "OFF")} | Áudio Jogos={(s.AutoAudioSwitchEnabled ? "ON" : "OFF")} | Calls={(s.AutoAudioSwitchOnDiscordCall ? "ON" : "OFF")} | Auto-ISLC={(s.AutoStandbyPurgeEnabled ? "ON" : "OFF")}",
+                    "",
+                    "--- Check-up Gamer ---"
+                };
+
+                foreach (var c in checks)
+                {
+                    string icon = c.Status == DiagnosticStatus.Ok ? "[OK]" : (c.Status == DiagnosticStatus.Warning ? "[AVISO]" : "[INFO]");
+                    lines.Add($"{icon} {c.Title}: {c.ValueText}");
+                }
+
+                return string.Join(Environment.NewLine, lines);
+            });
+
+            Clipboard.SetText(report);
+            ActivityLogService.Record("Diagnóstico", "Relatório completo copiado para a área de transferência");
+            _osd.ShowNotification("\uE8C8", "Diagnóstico completo copiado!", "Hardware, Hz, mouse 6/11, áudio e Check-up prontos para colar", OsdTone.Success);
+        }
+        catch (Exception ex)
+        {
+            App.LogError("MainWindow.CopyDiagnosticBtn_Click", ex);
+            _osd.ShowNotification("\uE7BA", "Não foi possível copiar diagnóstico", null, OsdTone.Warning);
+        }
+        finally
+        {
+            CopyDiagnosticBtn.Content = "Copiar";
+            CopyDiagnosticBtn.IsEnabled = true;
+        }
+    }
+
     private async void RunCheckupBtn_Click(object sender, RoutedEventArgs e)
     {
         RunCheckupBtn.IsEnabled = false;

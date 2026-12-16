@@ -823,6 +823,7 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="Check-up Gamer do PC"
                                                        Foreground="#F4F4F8"
@@ -830,8 +831,17 @@
                                                        FontSize="11.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center"/>
-                                            <Button x:Name="RunCheckupBtn"
+                                            <Button x:Name="CopyDiagnosticBtn"
                                                     Grid.Column="1"
+                                                    Content="Copiar"
+                                                    Style="{StaticResource PillButtonStyle}"
+                                                    FontSize="9.6"
+                                                    Padding="7,2"
+                                                    Margin="0,0,5,0"
+                                                    ToolTip="Copiar resumo completo do diagnóstico do PC"
+                                                    Click="CopyDiagnosticBtn_Click"/>
+                                            <Button x:Name="RunCheckupBtn"
+                                                    Grid.Column="2"
                                                     Content="Analisar"
                                                     Style="{StaticResource PillButtonStyle}"
                                                     FontSize="10"
@@ -1146,7 +1156,10 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Button x:Name="OpenAimArenaBtn" Content="🎯 Treino Rápido na Arena (25s)" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="9.4" FontWeight="SemiBold" Click="OpenAimArenaBtn_Click"/>
+                                    <UniformGrid Columns="2">
+                                        <Button x:Name="OpenAimArenaBtn" Content="🎯 Arena Mira (25s)" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="9.3" FontWeight="SemiBold" Margin="0,0,3,0" Click="OpenAimArenaBtn_Click"/>
+                                        <Button x:Name="OpenReactionTestBtn" Content="⚡ Teste Reação (ms)" Style="{StaticResource PillButtonStyle}" Height="26" FontSize="9.3" FontWeight="SemiBold" Margin="3,0,0,0" Click="OpenReactionTestBtn_Click"/>
+                                    </UniformGrid>
                                     <TextBlock x:Name="AimArenaLastResultText" Visibility="Collapsed" Foreground="#34D399" FontFamily="Segoe UI" FontSize="9.1" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </StackPanel>

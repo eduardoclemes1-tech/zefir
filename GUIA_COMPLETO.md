@@ -1,6 +1,6 @@
-# Guia Completo do Zefir `v3.0.0` (+ Mixers `v2.3.0`) ⚡🎯
+# Guia Completo do Zefir `v3.1.0` (+ Mixers `v2.3.0`) ⚡🎯
 
-> Manual prático e atualizado de todos os recursos do **Zefir `v3.0.0`** — do setup inicial em 5 minutos até os recursos avançados e solução rápida de dúvidas.
+> Manual prático e atualizado de todos os recursos do **Zefir `v3.1.0`** — do setup inicial em 5 minutos até os recursos avançados e solução rápida de dúvidas.
 
 ---
 
@@ -8,9 +8,9 @@
 
 Os dois projetos ficam em repositórios **100% independentes** e possuem auto-update integrado:
 
-- **Zefir `v3.0.0`** *(Otimizador, Auto-Stretch, Auto-Vibrance Pro, Auto-ISLC, Áudio Automático, Notificações OSD & Laboratório de Mira)*:
+- **Zefir `v3.1.0`** *(Otimizador, Auto-Stretch, Auto-Vibrance Pro, Auto-ISLC, Áudio Automático, Notificações OSD & Laboratório de Mira)*:
   - 👉 **[Baixar Zefir.exe (mais recente)](https://github.com/eduardoclemes1-tech/zefir/releases/latest/download/Zefir.exe)**
-  - 📋 [Release v3.0.0](https://github.com/eduardoclemes1-tech/zefir/releases/tag/v3.0.0) *(ou clique em **Atualizações** nos Ajustes do Zefir)*
+  - 📋 [Release v3.1.0](https://github.com/eduardoclemes1-tech/zefir/releases/tag/v3.1.0) *(ou clique em **Atualizações** nos Ajustes do Zefir)*
 - **Mixers `v2.3.0`** *(Mixer de Áudio Acrylic — opcional e 100% independente)*:
   - 👉 **[Baixar Mixers.exe (mais recente)](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers.exe)**
   - 📋 [Release v2.3.0](https://github.com/eduardoclemes1-tech/mixers/releases/tag/v2.3.0)

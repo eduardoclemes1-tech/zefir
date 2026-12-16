@@ -539,7 +539,7 @@ public static class DisplayVibranceService
 
     // ==================== CONVERSÃO % (50% PADRÃO -> 100% MÁXIMO) ====================
 
-    private static int PercentToRaw(int percent, int minVal, int defaultVal, int maxVal)
+    internal static int PercentToRaw(int percent, int minVal, int defaultVal, int maxVal)
     {
         int clamped = Math.Clamp(percent, 0, 100);
         if (clamped >= 50)
@@ -554,7 +554,7 @@ public static class DisplayVibranceService
         }
     }
 
-    private static int RawToPercent(int raw, int minVal, int defaultVal, int maxVal)
+    internal static int RawToPercent(int raw, int minVal, int defaultVal, int maxVal)
     {
         if (raw >= defaultVal && maxVal > defaultVal)
         {

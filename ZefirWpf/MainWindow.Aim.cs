@@ -594,6 +594,28 @@ public partial class MainWindow
             : "Opções avançadas (FOV / Tela Esticada / Zoom)";
     }
 
+    private void OpenReactionTestBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rawMouse.IsActive) StopSensorLab();
+        _dialogOpen = true;
+        try
+        {
+            var win = new ReactionTestWindow { Owner = this };
+            win.ShowDialog();
+            if (win.LastAverageMs.HasValue)
+            {
+                AimArenaLastResultText.Text = $"⚡ Último Teste de Reação: média de {win.LastAverageMs.Value:0} ms";
+                AimArenaLastResultText.Visibility = Visibility.Visible;
+                ActivityLogService.Record("Mira", $"Tempo de reação: média {win.LastAverageMs.Value:0} ms");
+                _osd.ShowNotification("\uE945", $"Tempo de Reação: {win.LastAverageMs.Value:0} ms", "Média registrada em 5 rodadas", OsdTone.Success);
+            }
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+    }
+
     private void OpenAimArenaBtn_Click(object sender, RoutedEventArgs e)
     {
         var game = SensitivityLabService.Games[Math.Clamp(_aimGameIndex, 0, SensitivityLabService.Games.Count - 1)];
