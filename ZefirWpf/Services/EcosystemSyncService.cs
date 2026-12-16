@@ -22,10 +22,72 @@ public static class EcosystemSyncService
 {
     public const string MixersBridgeEventName = "Zefir_Mixers_Bridge_Event_v1";
 
+    private static readonly object MixersAutoAudioLock = new();
+    private static DateTime _mixersSettingsLastWriteUtc = DateTime.MinValue;
+    private static bool _cachedMixersAutoAudioEnabled;
+
     private static string MixersBridgePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "Zefir",
         "mixers-bridge.json");
+
+    private static string MixersSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Mixers",
+        "settings.json");
+
+    internal static bool ParseMixersAutoAudioEnabled(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if ((prop.Name.Equals("AutoAudioSwitchOnGame", StringComparison.OrdinalIgnoreCase) ||
+                     prop.Name.Equals("AutoAudioSwitchOnVoiceCall", StringComparison.OrdinalIgnoreCase)) &&
+                    prop.Value.ValueKind == JsonValueKind.True)
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+        }
+        return false;
+    }
+
+    public static bool IsMixersHandlingAutoAudio(IReadOnlySet<string>? runningProcesses = null)
+    {
+        IReadOnlySet<string> procs = runningProcesses ?? SystemHealthService.GetRunningProcessNamesFast();
+        if (!procs.Contains("Mixers"))
+            return false;
+
+        try
+        {
+            string path = MixersSettingsPath;
+            if (!File.Exists(path))
+                return false;
+
+            DateTime lastWrite = File.GetLastWriteTimeUtc(path);
+            lock (MixersAutoAudioLock)
+            {
+                if (lastWrite != _mixersSettingsLastWriteUtc)
+                {
+                    _cachedMixersAutoAudioEnabled = ParseMixersAutoAudioEnabled(File.ReadAllText(path));
+                    _mixersSettingsLastWriteUtc = lastWrite;
+                }
+                return _cachedMixersAutoAudioEnabled;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private sealed class MixersBridgePayload
     {

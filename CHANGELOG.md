@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [3.3.1] — 2026-12-16
+- **🎧 Troca Automática de Áudio Opcional + Anti-Conflito Automático com o Mixers (`EcosystemSyncService`):**
+  - O card **Troca Automática de Áudio** agora é claramente marcado como **(Opcional)** para quem usa o **Mixers** como gerenciador principal de áudio.
+  - Sempre que o **Mixers** estiver rodando com a troca automática ativada (`AutoAudioSwitchOnGame` ou `AutoAudioSwitchOnVoiceCall`), o Zefir detecta via cache por timestamp em `%APPDATA%\Mixers\settings.json` e **cede o controle automaticamente** (sem troca dupla, sem OSD duplicado e sem disputa de dispositivos), exibindo um banner discreto e assumindo de volta apenas se o Mixers for fechado ou tiver a opção desativada.
+  - Novo teste unitário em `Zefir.Tests` (`EcosystemSyncService_ParseMixersAutoAudioEnabled_DetectsActiveAndHandlesInvalidJson`).
+
 ## [3.3.0] — 2026-12-16
 - **💿 Instalador Oficial do Windows (`Zefir-Setup.exe` — Inno Setup em Português):**
   - Instalador per-user (`%LOCALAPPDATA%\Programs\Zefir`, sem precisar de Admin/UAC) gerado automaticamente pelo GitHub Actions junto com o `Zefir.exe` portátil.

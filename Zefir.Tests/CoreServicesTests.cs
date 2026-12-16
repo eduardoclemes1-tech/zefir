@@ -316,4 +316,16 @@ public class SettingsAndGameModeTests
         Assert.True(InstallationService.IsPathInsideDir(fakeExe, @"C:\Users\Player\AppData\Local\Programs\Zefir"));
         Assert.False(InstallationService.IsPathInsideDir(@"C:\Users\Player\Downloads\Zefir.exe", @"C:\Users\Player\AppData\Local\Programs\Zefir"));
     }
+
+    [Theory]
+    [InlineData("""{"AutoAudioSwitchOnGame":true,"AutoAudioSwitchOnVoiceCall":false}""", true)]
+    [InlineData("""{"autoaudioswitchonvoicecall":true}""", true)]
+    [InlineData("""{"AutoAudioSwitchOnGame":false,"AutoAudioSwitchOnVoiceCall":false}""", false)]
+    [InlineData("""{"Alpha":0.94,"ShowOsdNotifications":true}""", false)]
+    [InlineData("{json_invalido", false)]
+    [InlineData("", false)]
+    public void EcosystemSyncService_ParseMixersAutoAudioEnabled_DetectsActiveAndHandlesInvalidJson(string json, bool expected)
+    {
+        Assert.Equal(expected, EcosystemSyncService.ParseMixersAutoAudioEnabled(json));
+    }
 }

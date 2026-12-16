@@ -81,6 +81,7 @@ public partial class MainWindow : Window
     private bool _autoAudioRestorable;
     private int _audioRestoreGraceTicks;
     private bool _lastDiscordCallDetected;
+    private bool _mixersHandlesAutoAudio;
     private System.Windows.Interop.HwndSource? _deviceChangeHwndSource;
     private readonly DispatcherTimer _deviceChangeDebounceTimer;
 
@@ -601,115 +602,138 @@ public partial class MainWindow : Window
                 }
             }
 
-            // 1b. Troca Automática de Áudio (Headset em Jogo ou Call de Voz <-> Caixa de Som fora)
+            // 1b. Troca Automática de Áudio (Opcional — cede automaticamente se o Mixers estiver gerenciando)
             bool wantAudioGame = _settings.Settings.AutoAudioSwitchEnabled;
             bool wantAudioDiscord = _settings.Settings.AutoAudioSwitchOnDiscordCall;
-            string? detectedVoiceApp = null;
-            bool inDiscordCall = false;
-            if (wantAudioDiscord)
+            bool mixersOwnsAudio = EcosystemSyncService.IsMixersHandlingAutoAudio(runningProcs);
+            if (mixersOwnsAudio != _mixersHandlesAutoAudio)
             {
-                var voiceResult = await Task.Run(() =>
-                {
-                    bool active = AudioSwitchService.IsVoiceCallActive(runningProcs, out string? label);
-                    return (active, label);
-                });
-                inDiscordCall = voiceResult.active;
-                detectedVoiceApp = voiceResult.label;
-            }
-            if (inDiscordCall != _lastDiscordCallDetected ||
-                !string.Equals(detectedVoiceApp, _lastVoiceCallAppLabel, StringComparison.OrdinalIgnoreCase))
-            {
-                _lastDiscordCallDetected = inDiscordCall;
-                _lastVoiceCallAppLabel = detectedVoiceApp;
+                _mixersHandlesAutoAudio = mixersOwnsAudio;
                 UpdateDiscordAudioStatusUi();
             }
 
-            if ((wantAudioGame || wantAudioDiscord) && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+            if (mixersOwnsAudio)
             {
-                string? audioGame = wantAudioGame ? FindRunningGameForAudio(runningProcs, runningGame) : null;
-                string? activeTrigger = !string.IsNullOrEmpty(audioGame)
-                    ? audioGame
-                    : (inDiscordCall ? DiscordCallTriggerKey : null);
-
-                if (activeTrigger != null)
+                _autoAudioSwitchedReason = null;
+                _autoAudioRestorable = false;
+                _manualAudioOverrideReason = null;
+                _audioRestoreGraceTicks = 0;
+                if (_lastDiscordCallDetected)
                 {
-                    _audioRestoreGraceTicks = 0;
-                    if (_autoAudioSwitchedReason != null)
-                    {
-                        _autoAudioSwitchedReason = activeTrigger;
-                    }
-                    else if (!string.Equals(_manualAudioOverrideReason, activeTrigger, StringComparison.OrdinalIgnoreCase))
-                    {
-                        bool alreadyOnHeadset = await Task.Run(() => AudioSwitchService.IsDeviceCurrentlyDefault(
-                            _settings.Settings.GameAudioDeviceId,
-                            _settings.Settings.GameAudioDeviceName,
-                            isCapture: false));
-
-                        if (alreadyOnHeadset)
-                        {
-                            // Usuário já estava usando o fone antes do jogo/call: evita estalo e respeita preferência ao encerrar
-                            _autoAudioSwitchedReason = activeTrigger;
-                            _autoAudioRestorable = !_settings.Settings.AutoAudioOnlyRestoreIfSwitched;
-                        }
-                        else
-                        {
-                            var (aOk, _, appliedName) = await Task.Run(() => ApplyAudioProfile(_settings.Settings, toHeadset: true));
-                            if (aOk)
-                            {
-                                _autoAudioSwitchedReason = activeTrigger;
-                                _autoAudioRestorable = true;
-                                RefreshAudioDevicesUi();
-                                bool isDiscordTrigger = activeTrigger == DiscordCallTriggerKey;
-                                string voiceLabel = string.IsNullOrWhiteSpace(_lastVoiceCallAppLabel) ? "Discord" : _lastVoiceCallAppLabel;
-                                string logTag = isDiscordTrigger ? $"{voiceLabel} Call" : GetFriendlyGameName(activeTrigger);
-                                string title = isDiscordTrigger
-                                    ? $"Call no {voiceLabel} — Fone ativado"
-                                    : $"Áudio de jogo ativado ({GetFriendlyGameName(activeTrigger)})";
-                                ActivityLogService.Record("Áudio Auto", $"{logTag}: {appliedName}");
-                                _osd.ShowNotification(
-                                    "\uE7F6",
-                                    title,
-                                    $"Saída: {appliedName}",
-                                    OsdTone.Audio,
-                                    suppressInExclusiveFullscreen: true);
-                            }
-                        }
-                    }
+                    _lastDiscordCallDetected = false;
+                    _lastVoiceCallAppLabel = null;
+                    UpdateDiscordAudioStatusUi();
                 }
-                else if (_autoAudioSwitchedReason != null)
+            }
+            else
+            {
+                string? detectedVoiceApp = null;
+                bool inDiscordCall = false;
+                if (wantAudioDiscord)
                 {
-                    bool readyToRestore = _autoAudioSwitchedReason != DiscordCallTriggerKey || ++_audioRestoreGraceTicks >= 2;
-                    if (readyToRestore)
+                    var voiceResult = await Task.Run(() =>
                     {
-                        string prevReason = _autoAudioSwitchedReason;
-                        bool shouldRestore = _autoAudioRestorable || !_settings.Settings.AutoAudioOnlyRestoreIfSwitched;
-                        _autoAudioSwitchedReason = null;
-                        _autoAudioRestorable = false;
-                        _manualAudioOverrideReason = null;
+                        bool active = AudioSwitchService.IsVoiceCallActive(runningProcs, out string? label);
+                        return (active, label);
+                    });
+                    inDiscordCall = voiceResult.active;
+                    detectedVoiceApp = voiceResult.label;
+                }
+                if (inDiscordCall != _lastDiscordCallDetected ||
+                    !string.Equals(detectedVoiceApp, _lastVoiceCallAppLabel, StringComparison.OrdinalIgnoreCase))
+                {
+                    _lastDiscordCallDetected = inDiscordCall;
+                    _lastVoiceCallAppLabel = detectedVoiceApp;
+                    UpdateDiscordAudioStatusUi();
+                }
+
+                if ((wantAudioGame || wantAudioDiscord) && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
+                {
+                    string? audioGame = wantAudioGame ? FindRunningGameForAudio(runningProcs, runningGame) : null;
+                    string? activeTrigger = !string.IsNullOrEmpty(audioGame)
+                        ? audioGame
+                        : (inDiscordCall ? DiscordCallTriggerKey : null);
+
+                    if (activeTrigger != null)
+                    {
                         _audioRestoreGraceTicks = 0;
-
-                        if (shouldRestore && !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+                        if (_autoAudioSwitchedReason != null)
                         {
-                            var (dOk, _, deskName) = await Task.Run(() => ApplyAudioProfile(_settings.Settings, toHeadset: false));
-                            if (dOk)
+                            _autoAudioSwitchedReason = activeTrigger;
+                        }
+                        else if (!string.Equals(_manualAudioOverrideReason, activeTrigger, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bool alreadyOnHeadset = await Task.Run(() => AudioSwitchService.IsDeviceCurrentlyDefault(
+                                _settings.Settings.GameAudioDeviceId,
+                                _settings.Settings.GameAudioDeviceName,
+                                isCapture: false));
+
+                            if (alreadyOnHeadset)
                             {
-                                RefreshAudioDevicesUi();
-                                bool wasDiscord = prevReason == DiscordCallTriggerKey;
-                                ActivityLogService.Record("Áudio Auto", $"Restaurado: {deskName}");
-                                _osd.ShowNotification(
-                                    "\uE767",
-                                    wasDiscord ? "Call encerrada — Áudio restaurado" : "Jogo fechado — Áudio restaurado",
-                                    $"Saída: {deskName}",
-                                    OsdTone.Audio,
-                                    suppressInExclusiveFullscreen: true);
+                                // Usuário já estava usando o fone antes do jogo/call: evita estalo e respeita preferência ao encerrar
+                                _autoAudioSwitchedReason = activeTrigger;
+                                _autoAudioRestorable = !_settings.Settings.AutoAudioOnlyRestoreIfSwitched;
+                            }
+                            else
+                            {
+                                var (aOk, _, appliedName) = await Task.Run(() => ApplyAudioProfile(_settings.Settings, toHeadset: true));
+                                if (aOk)
+                                {
+                                    _autoAudioSwitchedReason = activeTrigger;
+                                    _autoAudioRestorable = true;
+                                    RefreshAudioDevicesUi();
+                                    bool isDiscordTrigger = activeTrigger == DiscordCallTriggerKey;
+                                    string voiceLabel = string.IsNullOrWhiteSpace(_lastVoiceCallAppLabel) ? "Discord" : _lastVoiceCallAppLabel;
+                                    string logTag = isDiscordTrigger ? $"{voiceLabel} Call" : GetFriendlyGameName(activeTrigger);
+                                    string title = isDiscordTrigger
+                                        ? $"Call no {voiceLabel} — Fone ativado"
+                                        : $"Áudio de jogo ativado ({GetFriendlyGameName(activeTrigger)})";
+                                    ActivityLogService.Record("Áudio Auto", $"{logTag}: {appliedName}");
+                                    _osd.ShowNotification(
+                                        "\uE7F6",
+                                        title,
+                                        $"Saída: {appliedName}",
+                                        OsdTone.Audio,
+                                        suppressInExclusiveFullscreen: true);
+                                }
                             }
                         }
                     }
-                }
-                else
-                {
-                    _audioRestoreGraceTicks = 0;
-                    _manualAudioOverrideReason = null;
+                    else if (_autoAudioSwitchedReason != null)
+                    {
+                        bool readyToRestore = _autoAudioSwitchedReason != DiscordCallTriggerKey || ++_audioRestoreGraceTicks >= 2;
+                        if (readyToRestore)
+                        {
+                            string prevReason = _autoAudioSwitchedReason;
+                            bool shouldRestore = _autoAudioRestorable || !_settings.Settings.AutoAudioOnlyRestoreIfSwitched;
+                            _autoAudioSwitchedReason = null;
+                            _autoAudioRestorable = false;
+                            _manualAudioOverrideReason = null;
+                            _audioRestoreGraceTicks = 0;
+
+                            if (shouldRestore && !string.IsNullOrWhiteSpace(_settings.Settings.DesktopAudioDeviceId))
+                            {
+                                var (dOk, _, deskName) = await Task.Run(() => ApplyAudioProfile(_settings.Settings, toHeadset: false));
+                                if (dOk)
+                                {
+                                    RefreshAudioDevicesUi();
+                                    bool wasDiscord = prevReason == DiscordCallTriggerKey;
+                                    ActivityLogService.Record("Áudio Auto", $"Restaurado: {deskName}");
+                                    _osd.ShowNotification(
+                                        "\uE767",
+                                        wasDiscord ? "Call encerrada — Áudio restaurado" : "Jogo fechado — Áudio restaurado",
+                                        $"Saída: {deskName}",
+                                        OsdTone.Audio,
+                                        suppressInExclusiveFullscreen: true);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        _audioRestoreGraceTicks = 0;
+                        _manualAudioOverrideReason = null;
+                    }
                 }
             }
 

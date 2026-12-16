@@ -44,6 +44,15 @@ public partial class MainWindow
         bool onCalls = s.AutoAudioSwitchOnDiscordCall;
         bool active = onGames || onCalls;
 
+        MixersAudioDeferBanner.Visibility = _mixersHandlesAutoAudio ? Visibility.Visible : Visibility.Collapsed;
+        if (_mixersHandlesAutoAudio)
+        {
+            AudioAccordionDot.Fill = InactiveDotBrush;
+            AudioAccordionStatusText.Text = "Gerenciado pelo Mixers (sem conflito)";
+            AudioAccordionStatusText.Foreground = MutedTextBrush;
+            return;
+        }
+
         AudioAccordionDot.Fill = active ? EmeraldBrush : InactiveDotBrush;
         if (_lastDiscordCallDetected && onCalls)
         {
@@ -68,7 +77,7 @@ public partial class MainWindow
         }
         else
         {
-            AudioAccordionStatusText.Text = "Inativo";
+            AudioAccordionStatusText.Text = "Opcional · Inativo";
             AudioAccordionStatusText.Foreground = MutedTextBrush;
         }
     }
@@ -179,6 +188,7 @@ public partial class MainWindow
             DesktopMicDeviceCombo.SelectedValue = s.DesktopMicDeviceId ?? "";
 
             AudioSwitchHintText.Visibility = playback.Count <= 1 ? Visibility.Visible : Visibility.Collapsed;
+            _mixersHandlesAutoAudio = EcosystemSyncService.IsMixersHandlingAutoAudio();
             UpdateBluetoothMicWarningUi();
             UpdateAudioAccordionSummaryUi();
         }
@@ -246,12 +256,23 @@ public partial class MainWindow
         _settings.Settings.AutoAudioSwitchEnabled = AutoAudioSwitchCheck.IsChecked == true;
         _manualAudioOverrideReason = null;
         _audioRestoreGraceTicks = 0;
+        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        _mixersHandlesAutoAudio = EcosystemSyncService.IsMixersHandlingAutoAudio(runningProcs);
         _settings.SaveSettings();
         UpdateAudioAccordionSummaryUi();
 
         if (_settings.Settings.AutoAudioSwitchEnabled && !string.IsNullOrWhiteSpace(_settings.Settings.GameAudioDeviceId))
         {
-            var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+            if (_mixersHandlesAutoAudio)
+            {
+                _osd.ShowNotification(
+                    "\uE7F6",
+                    "Zefir em espera (Mixers no controle)",
+                    "Zero conflito: o Mixers já gerencia o áudio. O Zefir assume só se fechar o Mixers.",
+                    OsdTone.Audio);
+                return;
+            }
+
             string? audioGame = FindRunningGameForAudio(runningProcs, _gameMode.FindRunningWatchedGame(runningProcs));
             if (!string.IsNullOrEmpty(audioGame))
             {
@@ -309,6 +330,21 @@ public partial class MainWindow
         }
 
         var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        _mixersHandlesAutoAudio = EcosystemSyncService.IsMixersHandlingAutoAudio(runningProcs);
+        if (_mixersHandlesAutoAudio)
+        {
+            _lastDiscordCallDetected = false;
+            _lastVoiceCallAppLabel = null;
+            _settings.SaveSettings();
+            UpdateDiscordAudioStatusUi();
+            _osd.ShowNotification(
+                "\uE7F6",
+                "Zefir em espera (Mixers no controle)",
+                "Zero conflito: o Mixers já gerencia o áudio. O Zefir assume só se fechar o Mixers.",
+                OsdTone.Audio);
+            return;
+        }
+
         _lastDiscordCallDetected = AudioSwitchService.IsVoiceCallActive(runningProcs, out string? appLabel);
         _lastVoiceCallAppLabel = appLabel;
         _settings.SaveSettings();

@@ -510,7 +510,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="&#xE7F6;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                    <TextBlock Text="Troca Automática de Áudio"
+                                                    <TextBlock Text="Troca Automática de Áudio (Opcional)"
                                                                Foreground="#F2F2F5"
                                                                FontFamily="Segoe UI"
                                                                FontSize="11.2"
@@ -518,7 +518,7 @@
                                                     <StackPanel Orientation="Horizontal" Margin="0,1.5,0,0">
                                                         <Ellipse x:Name="AudioAccordionDot" Width="6" Height="6" Fill="#6E6E7A" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                                         <TextBlock x:Name="AudioAccordionStatusText"
-                                                                   Text="Inativo"
+                                                                   Text="Opcional · Inativo"
                                                                    Foreground="#9A9AA6"
                                                                    FontFamily="Segoe UI"
                                                                    FontSize="9.5"
@@ -531,6 +531,21 @@
 
                                         <Border x:Name="AudioAccordionBody" Visibility="Collapsed" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="11,9,11,10">
                                             <StackPanel>
+                                                <Border x:Name="MixersAudioDeferBanner"
+                                                        Visibility="Collapsed"
+                                                        Background="{DynamicResource AccentSoftBrush}"
+                                                        BorderBrush="{DynamicResource AccentBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="7"
+                                                        Padding="8,6"
+                                                        Margin="0,0,0,7">
+                                                    <TextBlock x:Name="MixersAudioDeferText"
+                                                               Text="Mixers ativo com Troca Automática — o Zefir cedeu o controle automaticamente para evitar conflitos."
+                                                               Foreground="#F2F2F5"
+                                                               FontFamily="Segoe UI"
+                                                               FontSize="9.1"
+                                                               TextWrapping="Wrap"/>
+                                                </Border>
                                                 <Grid Margin="0,0,0,6">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
@@ -682,6 +697,14 @@
                                                            FontSize="9"
                                                            TextWrapping="Wrap"
                                                            Margin="0,5,0,0"/>
+
+                                                <TextBlock x:Name="MixersAudioOptionalHintText"
+                                                           Text="Opcional no Zefir: se também usa o Mixers, prefira gerenciar a troca automática por lá (o Zefir pausa aqui automaticamente)."
+                                                           Foreground="#8E8E9A"
+                                                           FontFamily="Segoe UI"
+                                                           FontSize="8.8"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,6,0,0"/>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
@@ -1762,7 +1785,7 @@
                         </Button>
 
                         <TextBlock Grid.Column="1" Text="Ajustes" Foreground="#F2F2F5" FontFamily="Segoe UI" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v3.3.0" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="VersionBadgeText" Grid.Column="2" Text="v3.3.1" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.8" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 
@@ -2104,7 +2127,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="StatusText" Text="Zefir v3.3.0" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="StatusText" Text="Zefir v3.3.1" Foreground="#9A9AA6" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Button Grid.Column="1" Content="Atualizações" Style="{StaticResource PillButtonStyle}" Margin="0,0,6,0" Click="CheckUpdatesBtn_Click"/>
                         <Button Grid.Column="2" Content="Sair" Style="{StaticResource PillButtonStyle}" Background="Transparent" BorderThickness="0" Foreground="#9A9AA6" Click="QuitBtn_Click"/>
                     </Grid>

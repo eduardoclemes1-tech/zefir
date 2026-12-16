@@ -9,7 +9,7 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco DWM (`ACCENT_ENABLE_BLURBEHIND = 3` compatível com 144Hz–240Hz), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases (com cache-buster).
-- **Versão atual:** `v3.3.0`
+- **Versão atual:** `v3.3.1`
 - **Documentação organizada:** `README.md` (vitrine), `GUIA_COMPLETO.md` (manual prático + FAQ), `docs/ARQUITETURA_E_SEGURANCA.md` (arquitetura técnica, APIs e segurança) e `CHANGELOG.md` (histórico).
 
 ## 2. Arquitetura (`ZefirWpf/`)
@@ -32,7 +32,7 @@
 - `Services/` (23 serviços nativos):
   - `GameModeService.cs` — Modo Game/Turbo via `powrprof.dll` (zero `powercfg.exe`), desbloqueio de Desempenho Máximo, Orquestrador de 4 Cenários (`Competitivo`, `Streamer`, `Foco`, `Silencioso`) e fechamento gentil de bloat.
   - `DisplayStretchService.cs` — Auto-Stretch Real por Jogo via `EnumDisplaySettingsW` + `ChangeDisplaySettingsExW` (`CDS_FULLSCREEN` temporário + `DMDFO_STRETCH`), 4 presets em 1 clique no topo do `Turbo`, teste seguro de 10s, aliases de processos e verificador somente-leitura Valorant/CS2. Restaura SOMENTE ao fechar o jogo (Alt+Tab instantâneo em Janela Sem Borda).
-  - `AudioSwitchService.cs` — Troca Automática de Áudio 100% nativa via Windows Core Audio COM (`IMMDeviceEnumerator` + `IPolicyConfig` + `IAudioSessionManager2`): alterna Headset ao jogar **ou entrar em call no Discord** ↔ Caixa de Som quando ambos encerram (carência ~5s ao trocar sala de voz, microfone opcional e atalho na bandeja).
+  - `AudioSwitchService.cs` — Troca Automática de Áudio **opcional** 100% nativa via Windows Core Audio COM (`IMMDeviceEnumerator` + `IPolicyConfig` + `IAudioSessionManager2`): alterna Headset ao jogar **ou entrar em call no Discord** ↔ Caixa de Som quando ambos encerram (carência ~5s ao trocar sala de voz, microfone opcional e atalho na bandeja); cede controle automaticamente caso o **Mixers** esteja ativo gerenciando troca automática (`EcosystemSyncService.IsMixersHandlingAutoAudio`).
   - `SensitivityLabService.cs` — Motor matemático de sensibilidade FPS: `cm/360°` vs `MDH 0%`, conversão entre 7 FPS, anti pixel-skipping + dica `1600 DPI`, tela esticada (`k`, `m_yaw`, `Focal Length 0%`) e PSA (7 rodadas com Empate/Desfazer).
   - `RawMouseLabService.cs` — Laboratório nativo via `WM_INPUT` (`Flags = 0`, zero hook global, buffer reutilizável para 4K/8K): Polling Rate + Jitter P99 + Sparkline, DPI Real por tecla `Espaço` (10/20/30 cm), Ângulo da Pegada, Aceleração Oculta e calibração `6/11`.
   - `CleanerService.cs` — Limpeza inteligente (`%TEMP%` 24h, `Windows\Temp`, cache de navegadores mantendo logins/cookies, cache de apps Electron pulando apps abertos, crash dumps, Lixeira e cache antigo do Windows Update). **Sem `gpu_shaders` e sem `Prefetch`**.
@@ -84,6 +84,7 @@
 - **`v3.1.0`** (2026-12-16): Suite de testes automatizados **`Zefir.Tests`** (xUnit) + **Teste de Tempo de Reação (ms)** (`ReactionTestWindow`) na aba Mira + botão **Copiar Diagnóstico Completo** (1 clique) no Check-up Gamer.
 - **`v3.2.0`** (2026-12-16): **Novo visual Windows 11 Fluent Grafite 100% dinâmico pela cor do SO** (`WindowsThemeService.BuildPalette` com `AccentColor`/`ColorizationColor` + contraste automático `AccentOnFill` em tempo real, zero roxo hardcoded), ícones vetoriais `Segoe MDL2 Assets` + abas com indicador underline, **3 Cards Retráteis (Accordion)** com status ao vivo na aba `Turbo` (Auto-Stretch, Áudio Automático, Auto-Vibrance), OSD grafite refinado e **`dotnet test` xUnit ativado no `.github/workflows/build-windows.yml`**.
 - **`v3.3.0`** (2026-12-16): **Instalador Oficial do Windows (`Zefir-Setup.exe` via Inno Setup em Português)** + **Ícone oficial multi-resolução embutido (`ZefirWpf/Assets/Zefir.ico`)** + **`InstallationService.cs`** (instalação per-user em `%LOCALAPPDATA%\Programs\Zefir`, atalhos `.lnk` nativos via COM `IShellLinkW` no Menu Iniciar/Área de Trabalho, registro oficial no Painel de Controle / Aplicativos Instalados com `--uninstall` / `--uninstall --quiet`, card "Instalação no Windows" nos Ajustes e sincronização automática de versão após Auto-Update).
+- **`v3.3.1`** (2026-12-16): **Troca Automática de Áudio explícita como Opcional + Anti-Conflito Automático com o Mixers (`EcosystemSyncService.IsMixersHandlingAutoAudio`)** — quando o **Mixers** estiver rodando com troca automática ativada (`%APPDATA%\Mixers\settings.json`), o Zefir cede o controle automaticamente com banner informativo e só assume como fallback se o Mixers for fechado ou tiver a opção desativada.
 
 ## 5. Sessão Atual (2026-12-16)
-- Release final **`v3.3.0`** concluída: Zefir completo, modular, visual Windows 11 Fluent adaptado à cor do SO, testado automaticamente por xUnit no CI e distribuído tanto como instalador oficial **`Zefir-Setup.exe`** (Menu Iniciar + Área de Trabalho + Painel de Controle) quanto **`Zefir.exe`** portátil!
+- Release **`v3.3.1`** publicada: Troca Automática de Áudio mantida como opcional no Zefir com arbitragem automática anti-conflito caso o Mixers (`v3.1.0+`) esteja gerenciando a troca de saída!
