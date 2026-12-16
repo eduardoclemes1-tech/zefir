@@ -596,7 +596,7 @@ public partial class MainWindow
 
     private void OpenReactionTestBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_rawMouse.IsActive) StopSensorLab();
+        if (_rawMouse.IsActive) StopRawMouseTest();
         _dialogOpen = true;
         try
         {
