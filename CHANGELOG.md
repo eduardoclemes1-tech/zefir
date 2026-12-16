@@ -2,6 +2,23 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [2.7.0] — 2026-12-16
+- **Calibração Automática 1:1 Real (`AutoSensWizardWindow`):**
+  - Corrigida a escala angular (`pxPerRad` agora usa a largura real do monitor em vez da largura da janelinha) e adicionado **Modo Tela Cheia (1:1 Real)** por padrão, deixando a velocidade da mira fisicamente idêntica à do jogo.
+  - Adicionado confinamento seguro do cursor (`ClipCursor` + `GetClientRect` imune a escala DPI 125%/150%) durante as etapas ativas — fim dos cliques fora da janela em flicks rápidos (sempre liberado em `Esc`/cancelamento/fechamento).
+  - Velocidade da Etapa 3 (Tracking) agora é baseada em tempo real (`elapsedSec`) em vez de ticks do timer, e o resultado exibe diagnóstico detalhado de *overshoots*, *undershoots* e *tracking*.
+- **Polling Rate 4K/8K verdadeiramente Zero-Alloc (`RawMouseLabService`):** substituído LINQ/sort por pacote por *ring buffer* pré-alocado e cálculo estatístico/UI a ~20 Hz, eliminando sobrecarga na UI thread e jitter P99 artificial em mouses de 4000–8000 Hz.
+- **Áudio Automático mais inteligente (`AudioSwitchService` + `MainWindow.Audio`):**
+  - Suporte expandido a chamadas de voz em **Discord, Discord PTB/Canary, Vesktop, ArmCord e TeamSpeak 3/5**.
+  - Nova guarda inteligente **"Só voltar para a caixa se o Zefir tiver trocado"**: se você já estava no fone manualmente antes do jogo/call, o Zefir respeita sua escolha e não joga de volta para a caixa de som.
+  - Zero troca redundante (`SetDefaultEndpoint` ignorado se já for o dispositivo padrão — sem estalo no áudio), atualização automática **Plug & Play** (`WM_DEVICECHANGE`) ao conectar/desconectar fones USB/Bluetooth e aviso automático ao escolher microfone **Bluetooth Hands-Free (HFP)**.
+- **Novos Atalhos Globais (`HotkeyService`):** agora você pode configurar atalhos de teclado dedicados para **Alternar Áudio (Headset ↔ Caixa)** e **Alternar Resolução (Esticada ↔ Nativa)** sem sair do jogo.
+- **Auto-Stretch & Verificador CS2 (`DisplayStretchService` + `GameModeService`):** corrigido salvamento da resolução nativa real via `EnumRegistrySettings` (evita salvar modo esticado como nativo após reinício), priorização estrita do jogo ativo em `ResolveStretchTarget` e novo verificador somente-leitura para `cs2_video.txt` do **CS2**.
+- **Hardening & Modularização:**
+  - Corrigida regressão case-sensitive nos `HashSet`s após desserialização do `settings.json` e versão de schema no `ImportFromFile`.
+  - Corrigido vazamento de `HICON` em `TrayService`, adicionada rotação automática de `zefir.log` (máx. 512 KB) e validação de cabeçalho PE (`MZ`) + tamanho mínimo em `UpdateService` antes de substituir o executável.
+  - `MainWindow.xaml.cs` (5.051 linhas) modularizado em **8 arquivos `partial class MainWindow`** limpos por responsabilidade (`MainWindow.xaml.cs`, `Aim`, `Turbo`, `Audio`, `Cleaner`, `Startup`, `Tweaks`, `Settings`).
+
 ## [2.6.0] — 2026-12-15
 - **Áudio Automático em Calls do Discord (`AudioSwitchService`):** detecta automaticamente quando você entra ou sai de uma chamada de voz no **Discord** (`Discord`, `DiscordPTB`, `DiscordCanary`) via sessões de captura ativas do Windows Core Audio (`IAudioSessionManager2`), mudando para o **Fone** na hora e mantendo o fone ativo mesmo se você fechar o jogo enquanto ainda estiver em call (com carência de ~5s ao trocar de canal de voz para não piscar para a caixa de som). 0% toque em memória/arquivos do Discord ou jogos (0% risco anti-ban).
 - **Dica de integração:** no Discord (*Voz e Vídeo*), deixe Saída e Entrada em **"Padrão"** para acompanhar as trocas automáticas do Zefir sem esforço.

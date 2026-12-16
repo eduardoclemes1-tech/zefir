@@ -9,12 +9,20 @@
 - **Plataforma:** Windows 10 e Windows 11 (`win-x64`, 100% nativo)
 - **Stack:** C# + WPF (`.NET 8`, `net8.0-windows10.0.19041.0`), zero dependências NuGet pesadas, single-file self-contained (`Zefir.exe`)
 - **Identidade visual:** Vidro fosco DWM (`ACCENT_ENABLE_BLURBEHIND = 3` compatível com 144Hz–240Hz), cantos retos/clean, cor automática sincronizada com o Windows (`AccentColor`), atalho global (`Ctrl+Alt+Z`), System Tray e Auto-Update via GitHub Releases (com cache-buster).
-- **Versão atual:** `v2.6.0` (tag `v2.6.0`, commit `ac76528`)
+- **Versão atual:** `v2.7.0`
 - **Documentação organizada:** `README.md` (vitrine), `GUIA_COMPLETO.md` (manual prático + FAQ), `docs/ARQUITETURA_E_SEGURANCA.md` (arquitetura técnica, APIs e segurança) e `CHANGELOG.md` (histórico).
 
 ## 2. Arquitetura (`ZefirWpf/`)
-- `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), estilos Fluent/Dark (`DarkComboBoxStyle`), handler global de erros e `AppVersion`.
-- `MainWindow.xaml` / `MainWindow.xaml.cs` — Interface principal com **5 módulos** (`Turbo`, `Mira`, `Limpar`, `Boot`, `Win`) + tela de `Ajustes` + modal obrigatório de aviso + integração com OSD, Tray e Hotkey.
+- `App.xaml` / `App.xaml.cs` — Instância única (reabre janela existente no 2º clique), estilos Fluent/Dark (`DarkComboBoxStyle`), handler global de erros com rotação de `zefir.log` (512 KB) e `AppVersion`.
+- `MainWindow.xaml` + **8 arquivos `partial class MainWindow`** — Interface modularizada por responsabilidade:
+  - `MainWindow.xaml.cs` (núcleo, flyout, Plug & Play `WM_DEVICECHANGE`, monitor em segundo plano, navegação)
+  - `MainWindow.Turbo.cs` (Turbo, Auto-Stretch, Perfis, Diagnóstico, Benchmarks, Forense)
+  - `MainWindow.Audio.cs` (Troca Automática de Áudio, Calls de voz, alerta Bluetooth HFP)
+  - `MainWindow.Aim.cs` (Laboratório de Mira, PSA, Arena, AutoSensWizard, Sensor Lab)
+  - `MainWindow.Cleaner.cs` (Limpeza & Auto-Clean)
+  - `MainWindow.Startup.cs` (Gerenciador de Boot)
+  - `MainWindow.Tweaks.cs` (Ajustes Windows, Rede, Modo Avançado & Guardião)
+  - `MainWindow.Settings.cs` (Configurações, 5 Atalhos Globais, Ecossistema, Backup & Updates)
 - `Controls/`:
   - `OsdWindow.cs` — Aviso flutuante click-through (`WS_EX_NOACTIVATE`) com guarda para jogos em Fullscreen Exclusive (FSE).
   - `ThinSliderControl.cs` — Slider fino nativo GPU.
@@ -70,6 +78,7 @@
 - **`v2.4.0`** (2026-12-14): Calibração Automática de Sensibilidade (`AutoSensWizardWindow`, ~35s sem mudar DPI), 4 Resoluções Pré-Definidas em 1 clique e aba `🎯 Mira` simplificada (`✨ Fácil | 🔄 Outros Jogos | ⚙️ Avançado`).
 - **`v2.5.0`** (2026-12-14): Troca Automática de Áudio (`AudioSwitchService` via Core Audio COM `IPolicyConfig`: Headset ↔ Caixa + Microfone opcional + atalho na bandeja).
 - **`v2.6.0`** (2026-12-15): Detecção automática de call no Discord (`IAudioSessionManager2` em `EDataFlow.Capture`), mantendo Fone enquanto jogo ou call estiver ativo com carência de ~5s.
+- **`v2.7.0`** (2026-12-16): Calibração Automática 1:1 Real (Tela Cheia + `ClipCursor` DPI-safe + tracking por tempo real + diagnóstico), Polling Rate 4K/8K zero-alloc (~20 Hz stats), Áudio inteligente (Discord/Vesktop/ArmCord/TeamSpeak, guarda "só voltar à caixa se o Zefir tiver trocado", Plug & Play `WM_DEVICECHANGE`, alerta Bluetooth Hands-Free, sem troca redundante), 2 novos atalhos globais (Áudio e Stretch), verificador `cs2_video.txt`, fix `HashSet` case-insensitive no `SettingsService`, fix `HICON` leak em `TrayService`, validação PE em `UpdateService`, rotação de `zefir.log` e modularização de `MainWindow` em 8 `partial` classes.
 
 ## 5. Sessão Atual (2026-12-16)
-- Documentação completa reorganizada e atualizada para **`v2.6.0`**: `README.md`, `GUIA_COMPLETO.md`, `docs/ARQUITETURA_E_SEGURANCA.md`, `CHANGELOG.md` e `IA_MEMORY.md`.
+- Documentação reorganizada + auditoria completa `v2.3.0..v2.6.0`, correções de bugs reais, melhorias da **`v2.7.0`** e refatoração modular de `MainWindow` em 8 `partial` classes.

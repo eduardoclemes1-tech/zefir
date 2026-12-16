@@ -30,11 +30,17 @@ public static class AudioSwitchService
     private const int AudioSessionStateActive = 1;
 
     private static readonly Guid IidAudioSessionManager2 = new("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
-    private static readonly HashSet<string> DiscordProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> VoiceCallProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Discord",
-        "DiscordPTB",
-        "DiscordCanary"
+        ["Discord"] = "Discord",
+        ["DiscordPTB"] = "Discord PTB",
+        ["DiscordCanary"] = "Discord Canary",
+        ["Vesktop"] = "Vesktop",
+        ["ArmCord"] = "ArmCord",
+        ["ts3client_win64"] = "TeamSpeak",
+        ["ts3client_win32"] = "TeamSpeak",
+        ["ts5client_win64"] = "TeamSpeak",
+        ["TeamSpeak"] = "TeamSpeak"
     };
 
     private enum EDataFlow
@@ -124,7 +130,7 @@ public static class AudioSwitchService
     private interface IAudioSessionEnumerator
     {
         [PreserveSig] int GetCount(out int sessionCount);
-        [PreserveSig] int GetSession(int sessionIndex, out IAudioSessionControl2 session);
+        [PreserveSig] int GetSession(int sessionIndex, [MarshalAs(UnmanagedType.IUnknown)] out object session);
     }
 
     [ComImport]
@@ -214,6 +220,12 @@ public static class AudioSwitchService
             return (false, $"{label} não está conectado no momento.", null);
         }
 
+        // Evita re-aplicar COM se já for o dispositivo padrão (evita mini estalo/reinit de áudio)
+        if (match.IsDefault)
+        {
+            return (true, $"Áudio já está em {match.Name}", match.Name);
+        }
+
         object? policyObj = null;
         try
         {
@@ -246,23 +258,55 @@ public static class AudioSwitchService
         }
     }
 
+    public static bool IsDeviceCurrentlyDefault(string? deviceId, string? fallbackName, bool isCapture)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId) && string.IsNullOrWhiteSpace(fallbackName))
+            return false;
+
+        var def = isCapture ? GetDefaultCaptureDevice() : GetDefaultPlaybackDevice();
+        if (def == null) return false;
+
+        if (!string.IsNullOrWhiteSpace(deviceId) &&
+            def.DeviceId.Equals(deviceId, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(fallbackName) &&
+            def.Name.Equals(fallbackName, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return false;
+    }
+
+    public static bool IsLikelyBluetoothHandsFree(string? deviceName)
+    {
+        if (string.IsNullOrWhiteSpace(deviceName)) return false;
+        return deviceName.Contains("Hands-Free", StringComparison.OrdinalIgnoreCase) ||
+               deviceName.Contains("AG Audio", StringComparison.OrdinalIgnoreCase) ||
+               deviceName.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static List<string> GetActiveCaptureProcessNames()
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        CollectActiveCaptureProcesses(stopOnDiscordMatch: false, result);
+        CollectActiveCaptureProcesses(stopOnVoiceMatch: false, result, out _);
         return result.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     public static bool IsDiscordInVoiceCall(HashSet<string>? runningProcesses = null)
+        => IsVoiceCallActive(runningProcesses, out _);
+
+    public static bool IsVoiceCallActive(HashSet<string>? runningProcesses, out string? voiceAppLabel)
     {
-        if (runningProcesses != null && !DiscordProcessNames.Any(runningProcesses.Contains))
+        voiceAppLabel = null;
+        if (runningProcesses != null && !VoiceCallProcesses.Keys.Any(runningProcesses.Contains))
             return false;
 
-        return CollectActiveCaptureProcesses(stopOnDiscordMatch: true, output: null);
+        return CollectActiveCaptureProcesses(stopOnVoiceMatch: true, output: null, out voiceAppLabel);
     }
 
-    private static bool CollectActiveCaptureProcesses(bool stopOnDiscordMatch, HashSet<string>? output)
+    private static bool CollectActiveCaptureProcesses(bool stopOnVoiceMatch, HashSet<string>? output, out string? matchedVoiceLabel)
     {
+        matchedVoiceLabel = null;
         IMMDeviceEnumerator? enumerator = null;
         IMMDeviceCollection? collection = null;
         Dictionary<uint, string>? pidMap = null;
@@ -295,9 +339,12 @@ public static class AudioSwitchService
 
                     for (int s = 0; s < sessionCount; s++)
                     {
-                        if (sesEnum.GetSession(s, out var ctl) != 0 || ctl == null) continue;
+                        if (sesEnum.GetSession(s, out var sessionObj) != 0 || sessionObj == null) continue;
                         try
                         {
+                            if (sessionObj is not IAudioSessionControl2 ctl)
+                                continue;
+
                             if (ctl.GetState(out int state) != 0 || state != AudioSessionStateActive)
                                 continue;
 
@@ -309,12 +356,15 @@ public static class AudioSwitchService
                                 continue;
 
                             output?.Add(procName);
-                            if (stopOnDiscordMatch && DiscordProcessNames.Contains(procName))
+                            if (stopOnVoiceMatch && VoiceCallProcesses.TryGetValue(procName, out string? label))
+                            {
+                                matchedVoiceLabel = label;
                                 return true;
+                            }
                         }
                         finally
                         {
-                            if (Marshal.IsComObject(ctl)) Marshal.ReleaseComObject(ctl);
+                            if (Marshal.IsComObject(sessionObj)) Marshal.ReleaseComObject(sessionObj);
                         }
                     }
                 }

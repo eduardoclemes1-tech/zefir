@@ -465,10 +465,18 @@
 
                                         <CheckBox x:Name="AutoAudioDiscordCheck"
                                                   Style="{StaticResource ModernCheckBoxStyle}"
-                                                  Content="Trocar ao entrar em call no Discord"
-                                                  FontSize="10.8"
-                                                  Margin="0,0,0,7"
+                                                  Content="Trocar ao entrar em call (Discord / Vesktop / TeamSpeak)"
+                                                  FontSize="10.6"
+                                                  Margin="0,0,0,4"
                                                   Click="AutoAudioDiscordCheck_Click"/>
+
+                                        <CheckBox x:Name="AutoAudioOnlyRestoreCheck"
+                                                  Style="{StaticResource ModernCheckBoxStyle}"
+                                                  Content="Só voltar para a caixa se o Zefir tiver trocado"
+                                                  FontSize="10.2"
+                                                  Margin="0,0,0,7"
+                                                  ToolTip="Se você já estava usando o fone manualmente antes do jogo/call, o Zefir respeita sua escolha e não joga de volta para a caixa."
+                                                  Click="AutoAudioOnlyRestoreCheck_Click"/>
 
                                         <Grid Margin="0,0,0,4">
                                             <Grid.ColumnDefinitions>
@@ -548,9 +556,18 @@
                                                    TextWrapping="Wrap"
                                                    Margin="0,5,0,0"/>
 
+                                        <TextBlock x:Name="BluetoothMicWarningText"
+                                                   Visibility="Collapsed"
+                                                   Text="⚠️ Microfone Bluetooth (Hands-Free) pode reduzir a qualidade do som do fone para modo chamada (mono). Prefira um microfone dedicado ou deixe 'Não alterar'."
+                                                   Foreground="#FBBF24"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="9"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,5,0,0"/>
+
                                         <TextBlock x:Name="DiscordAudioStatusText"
                                                    Visibility="Collapsed"
-                                                   Text="💡 No Discord (Voz e Vídeo), deixe Saída/Entrada em 'Padrão'."
+                                                   Text="💡 No Discord/TeamSpeak, deixe Saída/Entrada em 'Padrão'."
                                                    Foreground="#8E8AA6"
                                                    FontFamily="Segoe UI"
                                                    FontSize="9"
@@ -1537,13 +1554,39 @@
 
                             <!-- Atalho 3: Limpeza Rápida -->
                             <TextBlock Text="Atalho: Limpeza rápida em segundo plano" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
-                            <Grid Margin="0,0,0,14">
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="QuickCleanHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="QuickCleanHotkeyBtn_Click"/>
                                 <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearQuickCleanHotkeyBtn_Click">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Atalho 4: Alternar Áudio (Fone <-> Caixa) -->
+                            <TextBlock Text="Atalho: Alternar áudio (Headset ↔ Caixa de Som)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="AudioToggleHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="AudioToggleHotkeyBtn_Click"/>
+                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearAudioToggleHotkeyBtn_Click">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Atalho 5: Alternar Auto-Stretch (Esticado <-> Nativo) -->
+                            <TextBlock Text="Atalho: Alternar resolução (Esticada ↔ Nativa)" Foreground="#A8A4B8" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="StretchToggleHotkeyBtn" Grid.Column="0" Content="Clique para definir" Style="{StaticResource PillButtonStyle}" Height="28" FontSize="11.5" FontWeight="SemiBold" Click="StretchToggleHotkeyBtn_Click"/>
+                                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="6,0,0,0" ToolTip="Desativar" Click="ClearStretchToggleHotkeyBtn_Click">
                                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#A8A4B8"/>
                                 </Button>
                             </Grid>

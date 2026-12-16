@@ -196,9 +196,17 @@ public sealed class TrayService : IDisposable
         if (_iconCache.TryGetValue(gameModeActive, out var existing)) return existing;
         using var bmp = RenderIconBitmap(gameModeActive, 32);
         IntPtr hIcon = bmp.GetHicon();
-        var ico = Icon.FromHandle(hIcon);
-        _iconCache[gameModeActive] = ico;
-        return ico;
+        try
+        {
+            using var temp = Icon.FromHandle(hIcon);
+            var ownedClone = (Icon)temp.Clone();
+            _iconCache[gameModeActive] = ownedClone;
+            return ownedClone;
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
     }
 
     public void Dispose()

@@ -32,10 +32,13 @@ public sealed class AutoSensWizardWindow : Window
     private const uint RimTypeMouse = 0;
     private const ushort RiMouseLeftButtonDown = 0x0001;
 
-    private const double ArenaWidth = 824.0;
-    private const double ArenaHeight = 420.0;
+    private const double DefaultWindowWidth = 860.0;
+    private const double DefaultWindowHeight = 560.0;
     private const int PhaseTargetsCount = 8;
     private const int TrackingDurationSeconds = 8;
+
+    private double ArenaWidth => _arenaCanvas != null && _arenaCanvas.ActualWidth > 100 ? _arenaCanvas.ActualWidth : 824.0;
+    private double ArenaHeight => _arenaCanvas != null && _arenaCanvas.ActualHeight > 100 ? _arenaCanvas.ActualHeight : 440.0;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RawInputDevice
@@ -62,6 +65,15 @@ public sealed class AutoSensWizardWindow : Window
         public int Y;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterRawInputDevices(RawInputDevice[] pRawInputDevices, uint uiNumDevices, uint cbSize);
 
@@ -73,6 +85,15 @@ public sealed class AutoSensWizardWindow : Window
 
     [DllImport("user32.dll")]
     private static extern bool ClientToScreen(IntPtr hWnd, ref NativePoint lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr hWnd, out NativeRect lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClipCursor(ref NativeRect lpRect);
+
+    [DllImport("user32.dll", EntryPoint = "ClipCursor")]
+    private static extern bool ReleaseClipCursor(IntPtr lpRect);
 
     private readonly FpsGameSpec _game;
     private readonly double _dpi;
@@ -94,6 +115,9 @@ public sealed class AutoSensWizardWindow : Window
     private readonly TextBlock _resultSensText;
     private readonly TextBlock _resultDescText;
     private readonly Button _applyResultBtn;
+    private readonly CheckBox _fullscreenCheck;
+    private bool _cursorClipped;
+    private bool _isFullscreenActive;
 
     // Raw Input (somente em foco nesta janela)
     private HwndSource? _hwndSource;
@@ -106,8 +130,8 @@ public sealed class AutoSensWizardWindow : Window
     private int _phase; // 0 = idle, 1 = alvos médios, 2 = alvos finos, 3 = tracking 8s
     private double _testSens;
     private int _phaseStepIndex;
-    private double _crossX = ArenaWidth / 2.0;
-    private double _crossY = ArenaHeight / 2.0;
+    private double _crossX = 412.0;
+    private double _crossY = 220.0;
 
     // Alvo atual (Fases 1 e 2)
     private double _targetX;
@@ -125,6 +149,8 @@ public sealed class AutoSensWizardWindow : Window
     private int _phaseOvershoots;
     private int _phaseUndershoots;
     private int _phaseTotalShots;
+    private int _totalOvershoots;
+    private int _totalUndershoots;
     private int _allHits;
     private int _allShots;
 
@@ -148,8 +174,8 @@ public sealed class AutoSensWizardWindow : Window
         _testSens = _initialUserSens;
 
         Title = $"Zefir — Calibração Automática ({_game.Name})";
-        Width = 860;
-        Height = 540;
+        Width = DefaultWindowWidth;
+        Height = DefaultWindowHeight;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         WindowStyle = WindowStyle.None;
@@ -235,8 +261,8 @@ public sealed class AutoSensWizardWindow : Window
 
         _arenaCanvas = new Canvas
         {
-            Width = ArenaWidth,
-            Height = ArenaHeight,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
             Background = new SolidColorBrush(Color.FromRgb(13, 12, 21)),
             ClipToBounds = true
         };
@@ -341,14 +367,28 @@ public sealed class AutoSensWizardWindow : Window
             () => StartWizardWithSens(_initialUserSens)));
 
         introStack.Children.Add(styleGrid);
+
+        _fullscreenCheck = new CheckBox
+        {
+            Content = "🖥️ Executar em Tela Cheia (Recomendado — escala 1:1 real igual ao jogo)",
+            IsChecked = true,
+            Foreground = new SolidColorBrush(Color.FromRgb(221, 214, 254)),
+            FontFamily = new FontFamily("Segoe UI"),
+            FontSize = 11.2,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 6, 0, 2),
+            Cursor = Cursors.Hand
+        };
+        introStack.Children.Add(_fullscreenCheck);
+
         introStack.Children.Add(new TextBlock
         {
-            Text = "Dica: durante o teste, a mira verde (+) se move igualzinho dentro do jogo. Aperte ESC a qualquer momento para cancelar.",
+            Text = "Dica: durante o teste, a mira verde (+) tem a mesma velocidade angular do jogo. Aperte ESC a qualquer momento para cancelar.",
             Foreground = new SolidColorBrush(Color.FromRgb(142, 138, 166)),
             FontFamily = new FontFamily("Segoe UI"),
             FontSize = 10.5,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 6, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
         });
 
         _introOverlay.Child = introStack;
@@ -532,16 +572,44 @@ public sealed class AutoSensWizardWindow : Window
         StartWizardWithSens(sens);
     }
 
+    private void SetFullscreenMode(bool enable)
+    {
+        if (enable == _isFullscreenActive) return;
+        _isFullscreenActive = enable;
+
+        if (enable)
+        {
+            Left = 0;
+            Top = 0;
+            Width = SystemParameters.PrimaryScreenWidth;
+            Height = SystemParameters.PrimaryScreenHeight;
+        }
+        else
+        {
+            Width = DefaultWindowWidth;
+            Height = DefaultWindowHeight;
+            Left = Math.Max(0, (SystemParameters.PrimaryScreenWidth - Width) / 2.0);
+            Top = Math.Max(0, (SystemParameters.PrimaryScreenHeight - Height) / 2.0);
+        }
+
+        UpdateLayout();
+    }
+
     private void StartWizardWithSens(double startSens)
     {
         _testSens = Math.Clamp(startSens, 0.001, 500.0);
         _allHits = 0;
         _allShots = 0;
+        _totalOvershoots = 0;
+        _totalUndershoots = 0;
         _introOverlay.Visibility = Visibility.Collapsed;
         _resultOverlay.Visibility = Visibility.Collapsed;
 
+        SetFullscreenMode(_fullscreenCheck.IsChecked == true);
+
         if (!StartRawInput())
         {
+            SetFullscreenMode(false);
             MessageBox.Show("Não foi possível iniciar a leitura de mouse na janela.", "Zefir", MessageBoxButton.OK, MessageBoxImage.Warning);
             _introOverlay.Visibility = Visibility.Visible;
             return;
@@ -556,6 +624,7 @@ public sealed class AutoSensWizardWindow : Window
         _crossX = ArenaWidth / 2.0;
         _crossY = ArenaHeight / 2.0;
         UpdateCrosshairVisual();
+        ApplyCursorClip();
         RecenterPhysicalCursorIfNeeded(force: true);
 
         BeginPhase1();
@@ -611,18 +680,23 @@ public sealed class AutoSensWizardWindow : Window
 
     private void SpawnTarget()
     {
-        double pad = 48.0;
-        double nextX = ArenaWidth / 2.0;
-        double nextY = ArenaHeight / 2.0;
+        double w = ArenaWidth;
+        double h = ArenaHeight;
+        double padX = Math.Clamp(w * 0.08, 48.0, 140.0);
+        double padY = Math.Clamp(h * 0.10, 48.0, 110.0);
+        double minDist = Math.Clamp(w * 0.18, 140.0, 260.0);
+        double maxDist = Math.Clamp(w * 0.44, 340.0, 680.0);
+        double nextX = w / 2.0;
+        double nextY = h / 2.0;
 
         for (int attempt = 0; attempt < 25; attempt++)
         {
-            double x = pad + _rng.NextDouble() * (ArenaWidth - pad * 2);
-            double y = pad + _rng.NextDouble() * (ArenaHeight - pad * 2);
+            double x = padX + _rng.NextDouble() * Math.Max(40.0, w - padX * 2);
+            double y = padY + _rng.NextDouble() * Math.Max(40.0, h - padY * 2);
             double dist = Math.Sqrt((x - _crossX) * (x - _crossX) + (y - _crossY) * (y - _crossY));
             nextX = x;
             nextY = y;
-            if (dist >= 150.0 && dist <= 360.0) break;
+            if (dist >= minDist && dist <= maxDist) break;
         }
 
         _targetX = nextX;
@@ -679,10 +753,10 @@ public sealed class AutoSensWizardWindow : Window
             int rem = Math.Max(0, (int)Math.Ceiling(TrackingDurationSeconds - elapsedSec));
             _progressText.Text = $"Etapa 3/3 • {rem}s";
 
-            // Movimento horizontal suave em senoide
-            _trackPhaseAngle += 0.048;
+            // Movimento horizontal suave em senoide baseado no tempo real (independente de timer 15,6ms vs 0,5ms)
+            _trackPhaseAngle = elapsedSec * 3.0;
             double newTargetX = (ArenaWidth / 2.0) + Math.Sin(_trackPhaseAngle) * (ArenaWidth * 0.34);
-            double newTargetY = (ArenaHeight / 2.0) + Math.Sin(_trackPhaseAngle * 2.0) * 32.0;
+            double newTargetY = (ArenaHeight / 2.0) + Math.Sin(_trackPhaseAngle * 2.0) * Math.Min(48.0, ArenaHeight * 0.08);
             double velDir = Math.Sign(newTargetX - _trackPrevX);
             _trackPrevX = newTargetX;
             _targetX = newTargetX;
@@ -716,8 +790,8 @@ public sealed class AutoSensWizardWindow : Window
         if (dist <= _targetRadius + 3.0)
         {
             _allHits++;
-            if (_overshotCurrent) _phaseOvershoots++;
-            else if (_pausedShortCurrent) _phaseUndershoots++;
+            if (_overshotCurrent) { _phaseOvershoots++; _totalOvershoots++; }
+            else if (_pausedShortCurrent) { _phaseUndershoots++; _totalUndershoots++; }
 
             _phaseStepIndex++;
             if (_phaseStepIndex >= PhaseTargetsCount)
@@ -740,8 +814,8 @@ public sealed class AutoSensWizardWindow : Window
             if (totalDist > 20.0)
             {
                 double proj = (_crossX - _strokeStartX) * (vx / totalDist) + (_crossY - _strokeStartY) * (vy / totalDist);
-                if (proj > totalDist) _phaseOvershoots++;
-                else _phaseUndershoots++;
+                if (proj > totalDist) { _phaseOvershoots++; _totalOvershoots++; }
+                else { _phaseUndershoots++; _totalUndershoots++; }
             }
         }
     }
@@ -765,15 +839,25 @@ public sealed class AutoSensWizardWindow : Window
     {
         _tickTimer.Stop();
 
+        string trackingVerdict = "Tracking equilibrado";
         if (_trackSamples > 10)
         {
             double avgLag = _trackSignedLagSum / _trackSamples;
             // Se ficou consistentemente > 14px atrás do alvo móvel -> sobe até +4%; se passou à frente -> reduz até -4%
-            if (avgLag > 14.0) _testSens *= 1.04;
-            else if (avgLag < -14.0) _testSens *= 0.96;
+            if (avgLag > 14.0)
+            {
+                _testSens *= 1.04;
+                trackingVerdict = "Tracking levemente atrasado (+4%)";
+            }
+            else if (avgLag < -14.0)
+            {
+                _testSens *= 0.96;
+                trackingVerdict = "Tracking levemente adiantado (-4%)";
+            }
             _testSens = Math.Clamp(_testSens, 0.001, 500.0);
         }
 
+        ReleaseCursorClip();
         StopRawInput();
         _phase = 0;
         _arenaCanvas.Cursor = Cursors.Arrow;
@@ -781,6 +865,7 @@ public sealed class AutoSensWizardWindow : Window
         _crossV.Visibility = Visibility.Collapsed;
         _targetCircle.Visibility = Visibility.Collapsed;
         _targetCenterDot.Visibility = Visibility.Collapsed;
+        SetFullscreenMode(false);
 
         double cm360 = (360.0 * 2.54) / (_dpi * _testSens * _game.Yaw);
         double accPct = _allShots > 0 ? (_allHits * 100.0) / _allShots : 100.0;
@@ -800,7 +885,8 @@ public sealed class AutoSensWizardWindow : Window
         _resultDescText.Text =
             $"{styleDesc}\n\n" +
             $"Jogo: {_game.Name}  •  DPI mantida: {_dpi:0}\n" +
-            $"Precisão no teste: {accPct:0}%  •  Giro 360°: {cm360:0.0} cm";
+            $"Precisão no teste: {accPct:0}%  •  Giro 360°: {cm360:0.0} cm\n" +
+            $"Diagnóstico: {_totalOvershoots} overshoot(s) • {_totalUndershoots} undershoot(s) • {trackingVerdict}";
         _applyResultBtn.Content = $"✅ Usar e Copiar ({sensFormatted})";
         _resultOverlay.Visibility = Visibility.Visible;
     }
@@ -808,6 +894,7 @@ public sealed class AutoSensWizardWindow : Window
     private void AbortActiveCalibration()
     {
         _tickTimer.Stop();
+        ReleaseCursorClip();
         StopRawInput();
         _phase = 0;
         _arenaCanvas.Cursor = Cursors.Arrow;
@@ -815,9 +902,37 @@ public sealed class AutoSensWizardWindow : Window
         _crossV.Visibility = Visibility.Collapsed;
         _targetCircle.Visibility = Visibility.Collapsed;
         _targetCenterDot.Visibility = Visibility.Collapsed;
+        SetFullscreenMode(false);
         _introOverlay.Visibility = Visibility.Visible;
         _progressText.Text = "Cancelado";
         _headerSubText.Text = $"Mantendo sua DPI atual ({_dpi:0} DPI) • Zero alteração nos arquivos do jogo";
+    }
+
+    private void ApplyCursorClip()
+    {
+        if (_hwnd == IntPtr.Zero || !GetClientRect(_hwnd, out var client)) return;
+        var topLeft = new NativePoint { X = client.Left + 8, Y = client.Top + 60 };
+        var bottomRight = new NativePoint { X = Math.Max(client.Left + 40, client.Right - 8), Y = Math.Max(client.Top + 100, client.Bottom - 8) };
+        if (ClientToScreen(_hwnd, ref topLeft) && ClientToScreen(_hwnd, ref bottomRight))
+        {
+            var clipRect = new NativeRect
+            {
+                Left = topLeft.X,
+                Top = topLeft.Y,
+                Right = bottomRight.X,
+                Bottom = bottomRight.Y
+            };
+            _cursorClipped = ClipCursor(ref clipRect);
+        }
+    }
+
+    private void ReleaseCursorClip()
+    {
+        if (_cursorClipped)
+        {
+            _cursorClipped = false;
+            try { ReleaseClipCursor(IntPtr.Zero); } catch { }
+        }
     }
 
     private void RecenterPhysicalCursorIfNeeded(bool force)
@@ -825,13 +940,21 @@ public sealed class AutoSensWizardWindow : Window
         if (_phase == 0 || _hwnd == IntPtr.Zero || !IsActive) return;
 
         long now = Stopwatch.GetTimestamp();
-        if (!force && (now - _lastRecenterTs) * 1000.0 / Stopwatch.Frequency < 120.0) return;
+        if (!force && (now - _lastRecenterTs) * 1000.0 / Stopwatch.Frequency < 60.0) return;
         _lastRecenterTs = now;
 
-        var pt = new NativePoint { X = (int)(Width / 2.0), Y = (int)(Height / 2.0) };
-        if (ClientToScreen(_hwnd, ref pt))
+        // Usa GetClientRect (pixels físicos reais, 100% imune a escala DPI 125%/150%)
+        if (GetClientRect(_hwnd, out var client))
         {
-            SetCursorPos(pt.X, pt.Y);
+            var pt = new NativePoint
+            {
+                X = (client.Left + client.Right) / 2,
+                Y = (client.Top + client.Bottom) / 2
+            };
+            if (ClientToScreen(_hwnd, ref pt))
+            {
+                SetCursorPos(pt.X, pt.Y);
+            }
         }
     }
 
@@ -935,10 +1058,12 @@ public sealed class AutoSensWizardWindow : Window
 
         if (dx != 0 || dy != 0)
         {
+            // Usa a largura real do monitor (PrimaryScreenWidth) para escala angular 1:1 idêntica ao jogo
+            double effectiveMonitorWidth = Math.Max(ArenaWidth, SystemParameters.PrimaryScreenWidth);
             double degPerCount = _testSens * _game.Yaw;
             double radPerCount = degPerCount * Math.PI / 180.0;
             double halfFovRad = (_game.DefaultHFov16By9 * Math.PI / 180.0) / 2.0;
-            double pxPerRad = (ArenaWidth / 2.0) / Math.Tan(halfFovRad);
+            double pxPerRad = (effectiveMonitorWidth / 2.0) / Math.Tan(halfFovRad);
             double pxPerCount = radPerCount * pxPerRad;
 
             _crossX = Math.Clamp(_crossX + dx * pxPerCount, 12.0, ArenaWidth - 12.0);
@@ -984,6 +1109,7 @@ public sealed class AutoSensWizardWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _tickTimer.Stop();
+        ReleaseCursorClip();
         StopRawInput();
         base.OnClosed(e);
     }

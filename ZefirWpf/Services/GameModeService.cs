@@ -199,7 +199,8 @@ public sealed class GameModeService
             planLabel = GetActivePowerPlanName();
         }
 
-        string? boostedGame = detectedGame ?? FindRunningWatchedGame();
+        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
+        string? boostedGame = detectedGame ?? FindRunningWatchedGame(runningProcs);
 
         // Respeita perfil individual por jogo se o usuário configurou um; caso contrário usa as opções globais
         GameProfile? profile = null;
@@ -241,7 +242,7 @@ public sealed class GameModeService
 
         if (shouldBoostPriority && !string.IsNullOrEmpty(boostedGame))
         {
-            TryBoostProcessPriority(boostedGame);
+            TryBoostProcessPriority(boostedGame, runningProcs);
         }
 
         if (shouldUseHighResTimer)
@@ -252,7 +253,6 @@ public sealed class GameModeService
         // Auto-Stretch Real por Jogo: resolve perfil individual ou resolução padrão global
         string? stretchAppliedLabel = null;
         string? stretchError = null;
-        var runningProcs = SystemHealthService.GetRunningProcessNamesFast();
         var (_, stretchProfile, stretchKey) = ResolveStretchTarget(runningProcs, boostedGame);
         if (!string.IsNullOrWhiteSpace(stretchKey))
         {
@@ -473,15 +473,15 @@ public sealed class GameModeService
     /// Detecção ultraleve de jogos: primeiro checa a lista monitorada via CreateToolhelp32Snapshot;
     /// se ativado, também detecta qualquer jogo Direct3D em tela cheia automaticamente.
     /// </summary>
-    public string? FindRunningWatchedGame()
+    public string? FindRunningWatchedGame(HashSet<string>? preloadedRunning = null)
     {
         var watched = _settings.Settings.WatchedGameProcesses;
         if (watched != null && watched.Count > 0)
         {
-            var running = SystemHealthService.GetRunningProcessNamesFast();
+            var running = preloadedRunning ?? SystemHealthService.GetRunningProcessNamesFast();
             foreach (string game in watched)
             {
-                if (running.Contains(game))
+                if (IsProcessOrAliasRunning(game, running))
                     return game;
             }
         }
@@ -527,13 +527,13 @@ public sealed class GameModeService
         if (runningProcesses.Count == 0)
             return (null, null, "");
 
-        // 1. Prioriza o jogo explicitamente detectado, caso tenha perfil com Auto-Stretch
+        // 1. Prioriza estritamente o jogo explicitamente detectado (ou alias correspondente), caso tenha perfil com Auto-Stretch
         if (!string.IsNullOrWhiteSpace(preferredGame))
         {
             foreach (var kv in _settings.Settings.GameProfiles)
             {
                 if (!string.IsNullOrWhiteSpace(kv.Value.StretchResolution) &&
-                    (kv.Key.Equals(preferredGame, StringComparison.OrdinalIgnoreCase) || IsProcessOrAliasRunning(kv.Key, runningProcesses)))
+                    IsSameGameOrAlias(kv.Key, preferredGame))
                 {
                     return (kv.Key, kv.Value, kv.Value.StretchResolution);
                 }
@@ -571,6 +571,32 @@ public sealed class GameModeService
         }
 
         return (null, null, "");
+    }
+
+    private static bool IsSameGameOrAlias(string configuredName, string candidateName)
+    {
+        if (configuredName.Equals(candidateName, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (ProcessAliases.TryGetValue(configuredName, out string[]? aliases))
+        {
+            foreach (string alias in aliases)
+            {
+                if (alias.Equals(candidateName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        if (ProcessAliases.TryGetValue(candidateName, out string[]? revAliases))
+        {
+            foreach (string alias in revAliases)
+            {
+                if (alias.Equals(configuredName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static readonly HashSet<string> NeverKillShellProcesses = new(StringComparer.OrdinalIgnoreCase)
@@ -663,9 +689,9 @@ public sealed class GameModeService
         "EAAntiCheat.GameService", "FACEITService", "mhyprot2", "HoYoKProtect"
     };
 
-    private static bool IsAnyKernelAntiCheatRunning()
+    private static bool IsAnyKernelAntiCheatRunning(HashSet<string>? preloadedRunning = null)
     {
-        var running = SystemHealthService.GetRunningProcessNamesFast();
+        var running = preloadedRunning ?? SystemHealthService.GetRunningProcessNamesFast();
         foreach (string ac in KernelAntiCheatProcesses)
         {
             if (running.Contains(ac)) return true;
@@ -673,13 +699,13 @@ public sealed class GameModeService
         return false;
     }
 
-    private void TryBoostProcessPriority(string processName)
+    private void TryBoostProcessPriority(string processName, HashSet<string>? preloadedRunning = null)
     {
         if (AntiCheatProtectedGames.Contains(processName) ||
             processName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase) ||
             processName.StartsWith("Fortnite", StringComparison.OrdinalIgnoreCase) ||
             processName.StartsWith("Riot", StringComparison.OrdinalIgnoreCase) ||
-            IsAnyKernelAntiCheatRunning())
+            IsAnyKernelAntiCheatRunning(preloadedRunning))
         {
             return;
         }

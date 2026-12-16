@@ -1,4 +1,4 @@
-# Arquitetura Técnica & Matriz de Segurança — Zefir (`v2.6.0`) 🧱🛡️
+# Arquitetura Técnica & Matriz de Segurança — Zefir (`v2.7.0`) 🧱🛡️
 
 Este documento descreve a organização interna do código-fonte, as APIs nativas Win32/COM utilizadas, o contrato de sincronização com o **Mixers** e os critérios de segurança anti-cheat do projeto.
 
@@ -18,8 +18,8 @@ Este documento descreve a organização interna do código-fonte, as APIs nativa
 ### Núcleo & Interface
 | Arquivo | Responsabilidade |
 |---|---|
-| `App.xaml` / `App.xaml.cs` | Instância única (`Mutex` + `EventWaitHandle` para reabrir a janela no 2º clique), estilos Fluent/Dark (`DarkComboBoxStyle`, switches, pills), handler global de erros e constante `AppVersion`. |
-| `MainWindow.xaml` / `MainWindow.xaml.cs` | Janela flyout principal com 5 abas (`Turbo`, `Mira`, `Limpar`, `Boot`, `Win`), tela de `Ajustes`, modal obrigatório de opções avançadas (`AdvancedWarningOverlay`) e monitor leve em segundo plano com trava de reentrância (`Interlocked`). |
+| `App.xaml` / `App.xaml.cs` | Instância única (`Mutex` + `EventWaitHandle` para reabrir a janela no 2º clique), estilos Fluent/Dark (`DarkComboBoxStyle`, switches, pills), handler global de erros com rotação automática de `zefir.log` (512 KB) e constante `AppVersion`. |
+| `MainWindow.xaml` + 8 `partial` classes | Janela flyout principal modularizada em `MainWindow.xaml.cs` (núcleo, flyout, `WM_DEVICECHANGE`, monitor em segundo plano), `MainWindow.Turbo.cs`, `MainWindow.Audio.cs`, `MainWindow.Aim.cs`, `MainWindow.Cleaner.cs`, `MainWindow.Startup.cs`, `MainWindow.Tweaks.cs` e `MainWindow.Settings.cs`. |
 | `Models/OptimizerModels.cs` | Modelos tipados de categorias, saúde, boot, tweaks, diagnóstico, top processos, arquivos grandes, forense, snapshot do guardião, benchmarks, perfis por jogo e modos de vídeo. |
 
 ### Controles Customizados (`Controls/`)

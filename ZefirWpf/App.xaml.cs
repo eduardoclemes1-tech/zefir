@@ -9,9 +9,11 @@ namespace Zefir;
 
 public partial class App : System.Windows.Application
 {
-    public const string AppVersion = "2.6.0";
+    public const string AppVersion = "2.7.0";
     private const string MutexName = "Zefir_SingleInstance_Mutex_v1";
     private const string ShowEventName = "Zefir_ShowWindow_Event_v1";
+    private static readonly object LogLock = new();
+    private const long MaxLogBytes = 512 * 1024;
 
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _showWindowEvent;
@@ -122,12 +124,28 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Zefir");
-            Directory.CreateDirectory(dir);
-            string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {context}: {ex}\n";
-            File.AppendAllText(Path.Combine(dir, "zefir.log"), line);
+            lock (LogLock)
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Zefir");
+                Directory.CreateDirectory(dir);
+                string logPath = Path.Combine(dir, "zefir.log");
+
+                if (File.Exists(logPath))
+                {
+                    var fi = new FileInfo(logPath);
+                    if (fi.Length > MaxLogBytes)
+                    {
+                        string content = File.ReadAllText(logPath);
+                        int keepFrom = Math.Max(0, content.Length - (128 * 1024));
+                        File.WriteAllText(logPath, content.Substring(keepFrom));
+                    }
+                }
+
+                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {context}: {ex}\n";
+                File.AppendAllText(logPath, line);
+            }
         }
         catch
         {

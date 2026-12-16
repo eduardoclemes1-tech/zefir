@@ -217,13 +217,15 @@ public static class DisplayStretchService
         {
             try
             {
-                // Salva a resolução nativa atual antes da primeira troca
+                // Salva a resolução nativa real (Registro do Windows) antes da primeira troca,
+                // evitando salvar uma resolução já esticada caso o Zefir tenha sido reiniciado durante um jogo.
                 if (!IsStretched)
                 {
-                    var cur = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
-                    if (EnumDisplaySettingsW(null, EnumCurrentSettings, ref cur))
+                    var native = new DevModeW { dmSize = (ushort)Marshal.SizeOf<DevModeW>() };
+                    if (EnumDisplaySettingsW(null, EnumRegistrySettings, ref native) ||
+                        EnumDisplaySettingsW(null, EnumCurrentSettings, ref native))
                     {
-                        _savedNativeMode = cur;
+                        _savedNativeMode = native;
                     }
                 }
 
@@ -523,7 +525,23 @@ public static class DisplayStretchService
         }
         else if (targetGame.Equals("cs2", StringComparison.OrdinalIgnoreCase))
         {
-            notes.Add("ℹ️ No CS2: deixe Vídeo em 'Janela em Tela Cheia' (Sem Borda) + proporção 4:3 para Alt+Tab instantâneo.");
+            var (foundCs2, cs2Fullscreen, cs2NoWindowBorder) = ReadLatestCs2DisplayConfig();
+            if (foundCs2)
+            {
+                if (cs2Fullscreen && !cs2NoWindowBorder)
+                {
+                    gameConfigWarning = true;
+                    notes.Add("⚠️ CS2 está em Tela Cheia exclusiva — mude para 'Janela em Tela Cheia' (Sem Borda) para Alt+Tab instantâneo sem piscar.");
+                }
+                else
+                {
+                    notes.Add("✓ Config do CS2 pronta (Janela em Tela Cheia / Sem Borda)!");
+                }
+            }
+            else
+            {
+                notes.Add("ℹ️ No CS2: deixe Vídeo em 'Janela em Tela Cheia' (Sem Borda) + proporção 4:3 para Alt+Tab instantâneo.");
+            }
         }
 
         bool allOk = driverOk && isBound && !gameConfigWarning;
@@ -586,6 +604,58 @@ public static class DisplayStretchService
         catch
         {
             return (false, -1, false);
+        }
+    }
+
+    private static (bool Found, bool Fullscreen, bool NoWindowBorder) ReadLatestCs2DisplayConfig()
+    {
+        try
+        {
+            var steamRoots = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "userdata"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam", "userdata"),
+                @"C:\Steam\userdata",
+                @"D:\Steam\userdata"
+            };
+
+            FileInfo? latest = null;
+            foreach (string root in steamRoots)
+            {
+                if (!Directory.Exists(root)) continue;
+                foreach (string userDir in Directory.EnumerateDirectories(root))
+                {
+                    string cfg = Path.Combine(userDir, "730", "local", "cfg", "cs2_video.txt");
+                    if (!File.Exists(cfg)) continue;
+                    var fi = new FileInfo(cfg);
+                    if (latest == null || fi.LastWriteTimeUtc > latest.LastWriteTimeUtc)
+                    {
+                        latest = fi;
+                    }
+                }
+            }
+
+            if (latest == null || !latest.Exists) return (false, false, false);
+
+            bool fullscreen = false;
+            bool noWindowBorder = false;
+            foreach (string line in File.ReadLines(latest.FullName))
+            {
+                string t = line.Trim();
+                if (t.Contains("\"setting.fullscreen\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    fullscreen = t.Contains("\"1\"");
+                }
+                else if (t.Contains("\"setting.nowindowborder\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    noWindowBorder = t.Contains("\"1\"");
+                }
+            }
+            return (true, fullscreen, noWindowBorder);
+        }
+        catch
+        {
+            return (false, false, false);
         }
     }
 }

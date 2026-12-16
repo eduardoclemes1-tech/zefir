@@ -9,9 +9,11 @@ namespace Zefir.Services;
 
 public sealed class HotkeyService : IDisposable
 {
-    public const int OpenHotkeyId = 0x5A4F;       // "ZO"
-    public const int GameModeHotkeyId = 0x5A47;   // "ZG"
-    public const int QuickCleanHotkeyId = 0x5A43; // "ZC"
+    public const int OpenHotkeyId = 0x5A4F;          // "ZO"
+    public const int GameModeHotkeyId = 0x5A47;      // "ZG"
+    public const int QuickCleanHotkeyId = 0x5A43;    // "ZC"
+    public const int AudioToggleHotkeyId = 0x5A41;   // "ZA"
+    public const int StretchToggleHotkeyId = 0x5A53; // "ZS"
 
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x0001;

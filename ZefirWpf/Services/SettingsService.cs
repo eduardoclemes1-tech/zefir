@@ -18,6 +18,8 @@ public class UserSettings
     public string OpenHotkey { get; set; } = "Ctrl+Alt+Z";
     public string GameModeHotkey { get; set; } = "";
     public string QuickCleanHotkey { get; set; } = "";
+    public string AudioToggleHotkey { get; set; } = "";
+    public string StretchToggleHotkey { get; set; } = "";
 
     public bool ProtectRecentTemp24h { get; set; } = true;
     public string AutoCleanMode { get; set; } = "threshold"; // "off", "startup", "daily", "threshold"
@@ -41,6 +43,7 @@ public class UserSettings
     // Troca Automática de Áudio (Headset <-> Caixa de Som + Microfone opcional)
     public bool AutoAudioSwitchEnabled { get; set; } = false;
     public bool AutoAudioSwitchOnDiscordCall { get; set; } = false;
+    public bool AutoAudioOnlyRestoreIfSwitched { get; set; } = true;
     public string GameAudioDeviceId { get; set; } = "";
     public string GameAudioDeviceName { get; set; } = "";
     public string DesktopAudioDeviceId { get; set; } = "";
@@ -146,12 +149,7 @@ public class SettingsService
                 var loaded = JsonSerializer.Deserialize<UserSettings>(json, JsonOpts);
                 if (loaded != null)
                 {
-                    loaded.DisabledCategories ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    loaded.WatchedGameProcesses ??= UserSettings.CreateDefaultGames();
-                    loaded.BackgroundBloatProcesses ??= UserSettings.CreateDefaultBloat();
-                    loaded.GameProfiles = loaded.GameProfiles != null
-                        ? new Dictionary<string, GameProfile>(loaded.GameProfiles, StringComparer.OrdinalIgnoreCase)
-                        : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
+                    NormalizeCollections(loaded);
                     loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
                     SanitizeAimSettings(loaded);
 
@@ -244,16 +242,11 @@ public class SettingsService
             var loaded = JsonSerializer.Deserialize<UserSettings>(json, JsonOpts);
             if (loaded == null) return (false, "Arquivo de configuração inválido.");
 
-            loaded.DisabledCategories ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            NormalizeCollections(loaded);
             loaded.DisabledCategories.Remove("gpu_shaders");
             loaded.DisabledCategories.Remove("win_update_prefetch");
-            loaded.WatchedGameProcesses ??= UserSettings.CreateDefaultGames();
-            loaded.BackgroundBloatProcesses ??= UserSettings.CreateDefaultBloat();
-            loaded.GameProfiles = loaded.GameProfiles != null
-                ? new Dictionary<string, GameProfile>(loaded.GameProfiles, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
             loaded.AutoCleanThresholdMb = Math.Clamp(loaded.AutoCleanThresholdMb, 100, 10240);
-            loaded.SettingsSchemaVersion = 3;
+            loaded.SettingsSchemaVersion = 4;
             SanitizeAimSettings(loaded);
 
             Settings = loaded;
@@ -265,6 +258,28 @@ public class SettingsService
             App.LogError("SettingsService.ImportFromFile", ex);
             return (false, "Arquivo JSON inválido ou corrompido.");
         }
+    }
+
+    /// <summary>
+    /// Garante que todos os HashSets e Dictionaries desserializados do JSON mantenham comparação case-insensitive.
+    /// </summary>
+    private static void NormalizeCollections(UserSettings s)
+    {
+        s.DisabledCategories = s.DisabledCategories != null
+            ? new HashSet<string>(s.DisabledCategories, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        s.WatchedGameProcesses = s.WatchedGameProcesses != null
+            ? new HashSet<string>(s.WatchedGameProcesses, StringComparer.OrdinalIgnoreCase)
+            : UserSettings.CreateDefaultGames();
+
+        s.BackgroundBloatProcesses = s.BackgroundBloatProcesses != null
+            ? new HashSet<string>(s.BackgroundBloatProcesses, StringComparer.OrdinalIgnoreCase)
+            : UserSettings.CreateDefaultBloat();
+
+        s.GameProfiles = s.GameProfiles != null
+            ? new Dictionary<string, GameProfile>(s.GameProfiles, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
     }
 
     private static void SanitizeAimSettings(UserSettings s)

@@ -79,12 +79,16 @@ public sealed class RawMouseLabService : IDisposable
     private int _rawBufferSize;
     private bool _registered;
 
-    // Medição de Polling Rate & Jitter real
-    private readonly Queue<long> _packetTimestamps = new();
-    private readonly Queue<double> _recentDeltaMs = new();
-    private readonly List<double> _hzSamples = new();
+    // Medição de Polling Rate & Jitter real (ring buffer pré-alocado — zero LINQ por pacote em 4K/8K Hz)
+    private readonly Queue<long> _packetTimestamps = new(2048);
+    private readonly double[] _deltaRing = new double[160];
+    private readonly double[] _deviationScratch = new double[160];
+    private int _deltaWriteIdx;
+    private int _deltaCount;
+    private readonly List<double> _hzSamples = new(44);
     private long _lastPacketTs;
     private long _lastSparkSampleTs;
+    private long _lastMetricsNotifyTs;
     private int _peakHz;
 
     // Medição por segmento (DPI / Rotação / Aceleração Oculta)
@@ -204,10 +208,12 @@ public sealed class RawMouseLabService : IDisposable
         IsCapturing = mode == RawLabMode.PollingRate;
 
         _packetTimestamps.Clear();
-        _recentDeltaMs.Clear();
+        _deltaWriteIdx = 0;
+        _deltaCount = 0;
         _hzSamples.Clear();
         _lastPacketTs = 0;
         _lastSparkSampleTs = 0;
+        _lastMetricsNotifyTs = 0;
         _peakHz = 0;
         CurrentHz = 0;
         AverageHz = 0;
@@ -356,20 +362,28 @@ public sealed class RawMouseLabService : IDisposable
 
             if (ActiveMode == RawLabMode.PollingRate)
             {
-                UpdatePollingMetrics();
+                if (UpdatePollingMetrics())
+                {
+                    SampleUpdated?.Invoke();
+                }
             }
             else if (IsCapturing)
             {
                 _accumulatedDx += dx;
                 _accumulatedDy += dy;
-            }
 
-            SampleUpdated?.Invoke();
+                long now = Stopwatch.GetTimestamp();
+                if (_lastMetricsNotifyTs == 0 || (now - _lastMetricsNotifyTs) >= (Stopwatch.Frequency / 30))
+                {
+                    _lastMetricsNotifyTs = now;
+                    SampleUpdated?.Invoke();
+                }
+            }
         }
         catch { }
     }
 
-    private void UpdatePollingMetrics()
+    private bool UpdatePollingMetrics()
     {
         long now = Stopwatch.GetTimestamp();
         long windowTicks = Stopwatch.Frequency;
@@ -379,9 +393,9 @@ public sealed class RawMouseLabService : IDisposable
             double dtMs = (now - _lastPacketTs) * 1000.0 / Stopwatch.Frequency;
             if (dtMs > 0.05 && dtMs < 100.0)
             {
-                _recentDeltaMs.Enqueue(dtMs);
-                while (_recentDeltaMs.Count > 160)
-                    _recentDeltaMs.Dequeue();
+                _deltaRing[_deltaWriteIdx] = dtMs;
+                _deltaWriteIdx = (_deltaWriteIdx + 1) % _deltaRing.Length;
+                if (_deltaCount < _deltaRing.Length) _deltaCount++;
             }
         }
         _lastPacketTs = now;
@@ -395,7 +409,7 @@ public sealed class RawMouseLabService : IDisposable
         CurrentHz = _packetTimestamps.Count;
         if (CurrentHz > _peakHz) _peakHz = CurrentHz;
 
-        // Amostra sparkline a cada ~120 ms
+        // Amostra sparkline a cada ~125 ms
         if (_lastSparkSampleTs == 0 || (now - _lastSparkSampleTs) >= (Stopwatch.Frequency / 8))
         {
             _lastSparkSampleTs = now;
@@ -403,26 +417,41 @@ public sealed class RawMouseLabService : IDisposable
             if (_hzSamples.Count > 40) _hzSamples.RemoveAt(0);
         }
 
-        if (_recentDeltaMs.Count >= 12)
+        // Recalcula estatísticas (média, Jitter P99, estabilidade) e notifica a UI a ~20 Hz (50 ms)
+        // para não sobrecarregar a UI thread nem contaminar a medição de jitter em mouses 4K–8K Hz.
+        if (_lastMetricsNotifyTs != 0 && (now - _lastMetricsNotifyTs) < (Stopwatch.Frequency / 20))
         {
-            double avgDt = _recentDeltaMs.Average();
+            return false;
+        }
+        _lastMetricsNotifyTs = now;
+
+        if (_deltaCount >= 12)
+        {
+            double sumDt = 0;
+            for (int i = 0; i < _deltaCount; i++) sumDt += _deltaRing[i];
+            double avgDt = sumDt / _deltaCount;
             AverageHz = avgDt > 0 ? 1000.0 / avgDt : CurrentHz;
 
             int refTier = DetectNominalTier(_peakHz);
             NominalTierHz = refTier;
             double expectedDt = 1000.0 / refTier;
+            double stableTol = Math.Max(0.25, expectedDt * 0.35);
 
-            var deviations = _recentDeltaMs
-                .Select(dt => Math.Abs(dt - expectedDt))
-                .OrderBy(d => d)
-                .ToList();
+            int stableCount = 0;
+            for (int i = 0; i < _deltaCount; i++)
+            {
+                double dev = Math.Abs(_deltaRing[i] - expectedDt);
+                _deviationScratch[i] = dev;
+                if (dev <= stableTol) stableCount++;
+            }
 
-            int p99Idx = Math.Clamp((int)Math.Floor(deviations.Count * 0.99), 0, deviations.Count - 1);
-            JitterP99Ms = deviations[p99Idx];
-
-            int stableCount = _recentDeltaMs.Count(dt => Math.Abs(dt - expectedDt) <= Math.Max(0.25, expectedDt * 0.35));
-            StabilityPercent = (stableCount * 100.0) / _recentDeltaMs.Count;
+            Array.Sort(_deviationScratch, 0, _deltaCount);
+            int p99Idx = Math.Clamp((int)Math.Floor(_deltaCount * 0.99), 0, _deltaCount - 1);
+            JitterP99Ms = _deviationScratch[p99Idx];
+            StabilityPercent = (stableCount * 100.0) / _deltaCount;
         }
+
+        return true;
     }
 
     private static int DetectNominalTier(int peakHz)
