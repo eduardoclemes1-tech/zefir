@@ -1,132 +1,122 @@
 # Guia Completo do Zefir `v2.6.0` (+ Mixers `v2.3.0`) ⚡🎯
 
-> Documento de referência rápida para você continuar exatamente de onde paramos assim que chegar em casa!
+> Manual prático e atualizado de todos os recursos do **Zefir `v2.6.0`** — do setup inicial em 5 minutos até os recursos avançados e solução rápida de dúvidas.
 
 ---
 
-## 1. Onde Paramos Hoje (Links Diretos)
+## 1. Downloads & Atualização
 
-Ambos os projetos estão **compilados, testados no GitHub Actions e publicados** (em repositórios **100% independentes**):
+Os dois projetos ficam em repositórios **100% independentes** e possuem auto-update integrado:
 
-- **Zefir `v2.2.0`** (Otimizador, Modo Game, Auto-Stretch FPS & Laboratório de Mira):
-  - 👉 [Baixar Zefir.exe (v2.2.0)](https://github.com/eduardoclemes1-tech/zefir/releases/tag/v2.2.0) *(ou clique em **Atualizações** dentro do próprio Zefir)*
-- **Mixers `v2.3.0`** (Mixer de Áudio Acrylic — funciona 100% sozinho, com ponte opcional para o Zefir):
-  - 👉 [Baixar Mixers.exe (v2.3.0)](https://github.com/eduardoclemes1-tech/mixers/releases/tag/v2.3.0) *(ou clique em **Atualizações** dentro do Mixers)*
+- **Zefir `v2.6.0`** *(Otimizador, Auto-Stretch, Áudio Automático Jogos/Discord & Laboratório de Mira)*:
+  - 👉 **[Baixar Zefir.exe (mais recente)](https://github.com/eduardoclemes1-tech/zefir/releases/latest/download/Zefir.exe)**
+  - 📋 [Release v2.6.0](https://github.com/eduardoclemes1-tech/zefir/releases/tag/v2.6.0) *(ou clique em **Atualizações** nos Ajustes do Zefir)*
+- **Mixers `v2.3.0`** *(Mixer de Áudio Acrylic — opcional e 100% independente)*:
+  - 👉 **[Baixar Mixers.exe (mais recente)](https://github.com/eduardoclemes1-tech/mixers/releases/latest/download/Mixers.exe)**
+  - 📋 [Release v2.3.0](https://github.com/eduardoclemes1-tech/mixers/releases/tag/v2.3.0)
 
 ---
 
-## 2. Checklist de 5 Minutos ao Chegar em Casa ✅
+## 2. Checklist Rápido de Configuração (5 Minutos) ✅
 
-Siga esta ordem rápida na primeira vez que abrir no seu PC:
-
-1. **Atualize** o **Zefir** para `v2.2.0` e o **Mixers** para `v2.3.0`.
-2. **Garanta a escala "Tela Inteira" no driver da GPU** (só faz 1 vez na vida):
+1. **Garanta a escala "Tela Inteira" no driver da GPU** *(só faz 1 vez)*:
    - **NVIDIA:** Painel de Controle NVIDIA → *Ajustar o tamanho e a posição da área de trabalho* → **Tela inteira** → *Executar escala em:* **GPU** → marque **Substituir o modo de escala definido por jogos e programas**.
    - **AMD:** AMD Adrenalin → *Jogos* → *Tela* → *Escala de GPU:* **Ativado** → *Modo de escala:* **Painel Completo**.
-3. **Configure seu Auto-Stretch em 1 clique:**
-   - Logo no topo da aba **`⚡ Turbo`** → card **🖥️ Resolução Esticada (Auto-Stretch)**:
-     1. Escolha o jogo em **`Para o jogo:`** (ex.: `Valorant`, `CS2`, `Fortnite` ou `Todos os jogos FPS`).
-     2. Clique direto em uma das **4 resoluções pré-definidas** (`🖥️ Nativa`, `🎯 4:3 Nítida`, `🔥 4:3 Clássica Pro`, `⚡ Ultra Esticada`) — ele já salva, ativa e aplica sozinho quando o jogo abrir!
-   - Deixe o jogo em **Janela Sem Borda** *(no Valorant: modo Janela em Tela Cheia + Preencher; o botão **`Verificar`** checa isso sozinho para você!)*.
-4. **Ache sua sensibilidade ideal em ~35s na aba `🎯 Mira`:**
-   - Na barra superior, clique em **`Corrigir Mouse (1 clique)`** se aparecer em amarelo.
-   - Na sub-aba **`✨ Fácil`**: escolha o jogo, deixe a **DPI** que você já usa no mouse e clique em **`✨ Achar minha Sensibilidade Automaticamente (~35s)`** — o Zefir calibra em 3 etapas aqui dentro (sem sair do jogo nem mexer na DPI!) e já copia o número pronto para colar no jogo.
-   - Na sub-aba **`🔄 Outros Jogos`**: copie sua mira exata para outros 7 FPS com 1 clique.
-   - Na sub-aba **`⚙️ Avançado`**: ficam as ferramentas técnicas opcionais (Polling Rate + Sparkline, DPI Real com tecla `Espaço`, Ângulo da Pegada, Aceleração Oculta, PSA manual e Arena livre).
-5. **Ative a sincronia opcional Zefir ↔ Mixers** *(se quiser)*:
-   - No Zefir → **Ajustes** → marque **Sincronizar com Mixers** e escolha o volume de mídia de fundo no jogo (ex.: `20%`).
+2. **Ative o Auto-Stretch em 1 clique** *(topo da aba `⚡ Turbo`)*:
+   - Escolha o jogo em **`Para o jogo:`** (ex.: `Valorant`, `CS2`, `Fortnite` ou `Todos os jogos FPS`).
+   - Clique em uma das **4 resoluções pré-definidas** (`🖥️ Nativa`, `🎯 4:3 Nítida`, `🔥 4:3 Clássica Pro`, `⚡ Ultra Esticada`).
+   - Clique em **`Verificar`** para conferir se o Valorant/CS2 está pronto (sem barras pretas) e jogue em **Janela Sem Borda** — o **Alt+Tab fica instantâneo sem piscar** e a resolução nativa volta sozinha ao fechar o jogo!
+3. **Configure a Troca Automática de Áudio (Jogos & Discord)** *(aba `⚡ Turbo`)*:
+   - No card **🎧 Troca Automática de Áudio**, escolha seu **Fone/Headset (para jogos e calls)** e sua **Caixa de Som (para o desktop)** (+ microfone opcional).
+   - Ative **"Trocar para o fone ao abrir jogo"** e **"Trocar para o fone em call do Discord"**.
+   - **Importante no Discord:** vá em *Configurações → Voz e Vídeo* e deixe **Dispositivo de Entrada** e **Dispositivo de Saída** em **`Padrão`** para acompanhar as trocas do Zefir automaticamente!
+4. **Calibre sua sensibilidade em ~35s** *(aba `🎯 Mira`)*:
+   - Se a barra do topo estiver amarela, clique em **`Corrigir Mouse (1 clique)`** (`6/11` + aceleração OFF).
+   - Em **`✨ Fácil`**, selecione seu jogo, informe a **DPI** que você já usa e clique em **`✨ Achar minha Sensibilidade Automaticamente (~35s)`** — o Zefir calibra em 3 etapas dentro da própria janela (sem alterar sua DPI!) e já copia o resultado pronto para colar no jogo.
+5. **Ative a sincronia opcional `Zefir ↔ Mixers`** *(se usar os dois)*:
+   - No Zefir → **Ajustes (engrenagem)** → marque **Sincronizar com Mixers** e escolha o volume de mídia de fundo no jogo (ex.: `20%`).
 6. **Salve seu Setup Ideal no Guardião:**
-   - Na aba `⚡ Turbo` → card **Guardião de Setup** → clique em **`Salvar Ideal`** (a partir daí o Zefir te avisa se o Windows Update resetar Hz, Game DVR ou GPOs!).
+   - Na aba `⚡ Turbo` → card **Guardião de Setup** → clique em **`Salvar Ideal`**. Se o Windows Update resetar Hz, ponteiro `6/11`, Game DVR ou GPOs, o Zefir te avisa e restaura em 1 clique.
 
 ---
 
-## 3. Guia Completo: O Que Cada Aba e Opção Faz
+## 3. O Que Cada Aba e Recurso Faz
 
-### Aba 1 — `⚡ Turbo` (Modo Game, Cenários, Auto-Stretch & Diagnóstico)
+### Aba 1 — `⚡ Turbo` (Modo Game, Auto-Stretch, Áudio Automático & Diagnóstico)
 
 | Recurso | O que faz na prática |
 |---|---|
-| **Modo Game / Turbo** | Alterna via API nativa `powrprof.dll` (zero `powercfg.exe`) para **Desempenho Máximo** (desbloqueia o plano automaticamente se não existir) e restaura seu plano original ao desativar. |
-| **Orquestrador de 4 Cenários** *(também no clique direito da Bandeja!)* | **🎮 Comp.:** Desempenho Máximo + EcoQoS/E-Cores + Timer + Afterburner + Mixers.<br>**🎙️ Stream:** Desempenho Máximo mantendo OBS, Discord e áudio 100% blindados.<br>**💼 Foco:** Equilibrado + launchers de jogos em EcoQoS + mídia suave.<br>**🌙 Silêncio:** Economia de energia + perfil silencioso + EcoQoS geral. |
-| **Relatório Pós-Partida (Caixa-Preta Forense)** | Grava métricas globais do Windows durante o jogo (**sem injeção de DLL, sem overlay, sem abrir handle no jogo**). Ao fechar o jogo, mostra pico de CPU, menor RAM livre, ping e qualquer processo de fundo que deu pico — com botão **`+ EcoQoS`** em 1 clique. |
-| **Auto-Stretch Real (FPS)** | Mostra sua resolução/Hz atuais, **4 botões pré-definidos** em 1 clique (`Nativa`, `4:3 Nítida`, `4:3 Clássica`, `Ultra Esticada`), teste seguro de **10 segundos**, verificador para Valorant/CS2 e atalho na bandeja. |
-| **🎧 Troca Automática de Áudio** | Muda sozinho a saída padrão do Windows para o seu **Headset ao abrir o jogo ou entrar em call no Discord**, e só volta para a **Caixa de Som** quando os dois terminarem (com carência de ~5s para trocar de sala no Discord sem piscar, microfone automático opcional, botão **Alternar agora** e atalho na bandeja). *Dica:* no Discord (*Voz e Vídeo*), deixe Saída e Entrada em **"Padrão"**. |
-| **Automação do Modo Game** | • **Ativar automaticamente ao abrir jogo** + **Detectar qualquer jogo em Tela Cheia (Direct3D)**.<br>• **Fechar apps de fundo** *(fechamento educado; nunca dá `Kill()` forçado em OneDrive)* **OU** **Modo Eficiência (EcoQoS / E-Cores)** *(limita CPU dos apps de fundo sem fechar suas abas!)*.<br>• **Isolar apps de fundo nos E-Cores / CCD secundário:** lê a topologia da CPU e empurra **apenas** a lista branca de fundo para os E-Cores/CCD secundário, deixando P-Cores/3D V-Cache livres pro jogo (**nunca toca no processo do jogo**).<br>• **Impedir tela de apagar jogando no controle:** evita o monitor escurecer em cutscenes.<br>• **Elevar prioridade CPU:** vem desligado por padrão e é bloqueado automaticamente se qualquer anti-cheat de kernel estiver ativo. |
-| **Guardião de Setup (Anti-Reset)** | Compara seu Windows atual com o snapshot salvo (Hz do monitor, Game DVR, Modo de Jogo, aceleração do mouse, Fast Startup, GPOs e TRIM). Se o Windows Update resetar algo, mostra um banner âmbar para restaurar em 1 clique. |
-| **Check-up Gamer do PC** *(somente leitura)* | Verifica: **Taxa do Monitor (Hz reais vs. máximos)**, **Velocidade da RAM via SMBIOS** (avisa se XMP/EXPO parece desligado), **Folga do SSD (< 15%)**, **SSD TRIM**, **Modo MSI da GPU**, **HAGS**, **HVCI**, **Modo Streamer (OBS + RTSS/HAGS)** e **Uptime real**. |
-| **Top 5 Consumo de RAM** | Lista os 5 maiores consumidores de RAM do momento. Processos do Windows, drivers, anti-cheats e jogos ficam sempre como **`PROTEGIDO`**; apps comuns têm botão **`Encerrar`** com confirmação. |
+| **Modo Game / Turbo** | Alterna via API nativa `powrprof.dll` (zero `powercfg.exe`) para **Desempenho Máximo** (desbloqueia automaticamente se oculto) e restaura o plano original ao desativar. |
+| **Orquestrador de 4 Cenários** *(também na Bandeja)* | **🎮 Comp.:** Desempenho Máximo + EcoQoS/E-Cores + Timer + Afterburner + Mixers.<br>**🎙️ Stream:** Desempenho Máximo com OBS, Discord e áudio 100% blindados.<br>**💼 Foco:** Equilibrado + launchers em EcoQoS + mídia suave.<br>**🌙 Silêncio:** Economia de energia + perfil silencioso + EcoQoS geral. |
+| **🖥️ Resolução Esticada (Auto-Stretch)** | Card no topo com dropdown de jogo, **4 presets em 1 clique** (`Nativa`, `4:3 Nítida`, `4:3 Clássica Pro`, `Ultra Esticada`), opção `Outra...`, **Teste Seguro de 10s** (reversão automática), **Verificador Valorant/CS2** (lê `GameUserSettings.ini` em modo somente-leitura para alertar sobre `bShouldLetterbox` / `FullscreenMode`), e restauração **somente ao fechar o jogo** (Alt+Tab sem piscar). |
+| **🎧 Troca Automática de Áudio (Jogos & Discord)** | Alterna a saída padrão do Windows (`eConsole`, `eMultimedia` e `eCommunications`) + microfone opcional via Core Audio COM nativo.<br>• Vai para o **Fone** ao abrir jogo **ou** entrar em call no Discord (`Discord`, `DiscordPTB`, `DiscordCanary`).<br>• Mantém o **Fone** se você fechar o jogo mas continuar na call (e aplica carência de ~5s ao trocar de canal de voz para não piscar para a caixa de som).<br>• Inclui botão **Alternar agora**, proteção contra dispositivo desconectado e atalho no menu da bandeja. |
+| **Relatório Pós-Partida (Caixa-Preta Forense)** | Monitora métricas globais do Windows durante a partida (**zero DLL, zero overlay, zero handle no jogo**). Ao fechar o jogo, mostra pico de CPU, menor RAM livre, ping e eventuais processos de fundo culpados — com botão **`+ EcoQoS`** em 1 clique. |
+| **Automação do Modo Game** | • **Detecção automática de jogos** (lista monitorada + jogos Direct3D em tela cheia).<br>• **Fechar apps de fundo** *(educado, nunca dá `Kill()` em OneDrive)* **OU** **Modo Eficiência (EcoQoS)** *(reduz CPU dos apps de fundo sem fechar abas)*.<br>• **Isolamento de E-Cores / CCD Secundário:** move apenas apps da lista branca de fundo para núcleos secundários (**nunca toca no processo do jogo**).<br>• **Impedir tela de apagar no controle** (`SetThreadExecutionState`).<br>• **Elevar prioridade CPU:** desligado por padrão e bloqueado automaticamente quando qualquer anti-cheat de kernel estiver ativo. |
+| **Guardião de Setup (Anti-Reset)** | Salva e vigia: Taxa de Hz do monitor, Ponteiro `6/11`, Xbox Game DVR, Modo de Jogo do Windows, Aceleração do Mouse, Fast Startup, GPOs e SSD TRIM. |
+| **Check-up Gamer & Top 5 RAM** | Diagnóstico somente leitura (Monitor Hz, RAM SMBIOS/XMP, folga SSD, TRIM, GPU MSI, HAGS, HVCI, OBS+RTSS, Uptime) + Top 5 apps consumindo RAM (sistema/drivers/jogos sempre **`PROTEGIDO`**). |
 
 ---
 
-### Aba 2 — `🎯 Mira` (Calibração Automática & Simples em 3 Sub-Abas)
+### Aba 2 — `🎯 Mira` (Calibração Automática & Laboratório de Precisão)
 
-| Sub-Aba | O que faz na prática |
+| Área / Sub-Aba | O que faz na prática |
 |---|---|
-| **Mouse do Windows** | Verifica e corrige em 1 clique o ponteiro para **`6/11` (1:1)** e **Aceleração OFF** (vigiado pelo Guardião de Setup). |
-| **`✨ Fácil`** | **Calibração Automática (~35s):** escolhe seu ritmo inicial, testa 8 alvos médios + 8 alvos finos + 8s seguindo alvo em movimento dentro do próprio Zefir (mantendo sua DPI atual!) e entrega a sensibilidade pronta e copiada, além de mostrar a resolução configurada para o jogo. |
-| **`🔄 Outros Jogos`** | Converte sua mira entre **Valorant, CS2, Apex, Fortnite, CoD, OW2 e R6** com botão `📋` de 1 clique por jogo (e opções avançadas de FOV / Esticado / Zoom recolhidas). |
-| **`⚙️ Avançado`** | Ferramentas técnicas opcionais (`WM_INPUT` apenas nesta janela, zero hook global): Polling Rate + Jitter P99 + Sparkline, DPI Real na régua (tecla `Espaço`), Ângulo da Pegada, Aceleração Oculta, Assistente PSA manual (7 rodadas) e Arena livre (25s). |
+| **Barra do Topo (Mouse Windows)** | Audita e corrige em 1 clique o ponteiro para **`6/11` (escala 1:1)** e **Aceleração OFF**. |
+| **`✨ Fácil`** | **Calibração Automática (~35s):** abre uma janela local (`AutoSensWizardWindow`) que usa `WM_INPUT` (`Flags = 0`, restrito à janela) em 3 etapas: **8 alvos médios → 8 alvos finos → 8s seguindo alvo em movimento**. Ajusta a sensibilidade automaticamente sem mexer na sua DPI, entrega o número pronto, salva no perfil do jogo e copia para o `Ctrl+V`. |
+| **`🔄 Outros Jogos`** | Converte sua sensibilidade entre **Valorant, CS2, Apex Legends, Fortnite, CoD/Warzone, Overwatch 2 e Rainbow Six** com cópia em 1 clique por jogo, opção **Mesmo Giro (`cm/360°`) vs. Mesma Visão (`MDH 0%`)** e painel recolhível com FOV, tela esticada, anti *pixel skipping* e recomendações de ADS/Zoom. |
+| **`⚙️ Avançado`** | Ferramentas técnicas sob demanda (`WM_INPUT` apenas na janela do Zefir, zero hook global):<br>• **Polling Rate (Hz)** com **Jitter P99**, **Estabilidade %** e **Sparkline ao vivo** (buffer zero-alocação para mouses 4K/8K).<br>• **DPI Real na Régua (10 / 20 / 30 cm):** acionado pela tecla **`Espaço`** (sem mexer o mouse ao clicar) com cálculo automático de correção de desvio.<br>• **Ângulo da Pegada (`Sensor Rotation`)** e **Detector de Aceleração Oculta**.<br>• **Assistente PSA (7 rodadas)** com **Empate** e **Desfazer**.<br>• **Mini Arena de Diagnóstico (25s):** mede *Overshoot* (passou do alvo) vs. *Undershoot* (parou antes) e sugere ajuste fino. |
 
 ---
 
 ### Aba 3 — `🧹 Limpar` (Limpeza Inteligente & Arquivos Grandes)
 
-- **Categorias seguras:** Temporários do Usuário (`%TEMP%` com guarda de 24h), Cache de Navegadores (**mantém logins e cookies**), Cache de Apps Electron (Discord/Spotify/VS Code — pula apps abertos), Crash Dumps/Logs, Lixeira, `Windows\Temp` e Cache antigo do Windows Update.
-- **Blindagem fixa:** **nunca** mexe em cache de shaders de GPU/jogos nem em `Windows\Prefetch`, e **pausa automaticamente** qualquer scan/limpeza se houver jogo ou app em tela cheia ativo.
-- **Arquivos Grandes (> 250 MB):** varre `Downloads`, `Vídeos`, `Documentos` e `Área de Trabalho` sob demanda. Nada é apagado sozinho — você escolhe **`Pasta`** (abre no Explorer) ou **`Lixeira`** (com confirmação, sempre recuperável).
+- **Categorias seguras:** `%TEMP%` (proteção 24h), `Windows\Temp`, Cache de Navegadores (**mantém logins e cookies**), Cache de Apps Electron (pula apps abertos), Crash Dumps/Logs, Lixeira e Cache antigo do Windows Update.
+- **Blindagem permanente:** nunca toca em caches de GPU/shaders nem em `Windows\Prefetch`; pausa toda rotina automática se houver jogo ou tela cheia rodando.
+- **Arquivos Grandes (> 250 MB):** lista arquivos pesados em `Downloads`, `Vídeos`, `Documentos` e `Área de Trabalho` com botões **`Pasta`** e **`Lixeira`** (com confirmação, sempre recuperável).
 
 ---
 
 ### Aba 4 — `🚀 Boot` (Gerenciador de Inicialização)
 
-- Lê e alterna itens de inicialização usando a chave oficial `StartupApproved` do Windows (igual ao Gerenciador de Tarefas, sem desinstalar nada).
-- Protege automaticamente contra desativação acidental: **Windows Defender**, **anti-cheats** (Vanguard, FACEIT, EAC, BattlEye, EA AntiCheat), **drivers de vídeo/áudio/touchpad** e **suítes de periféricos** (Logitech, Razer, SteelSeries, Corsair).
+- Alterna entradas `HKCU/HKLM Run` via chave oficial `StartupApproved` do Windows (igual ao Gerenciador de Tarefas), protegendo automaticamente Windows Defender, anti-cheats, drivers essenciais de vídeo/áudio/touchpad e softwares de periféricos.
 
 ---
 
-### Aba 5 — `🛠️ Win` (Ajustes, Rede, Benchmarks, Ponto de Restauração & Modo Avançado)
+### Aba 5 — `🛠️ Win` (Ajustes, Rede, Benchmarks, Backup & Modo Avançado)
 
-- **Ajustes Seguros Reversíveis:** Xbox Game DVR OFF, Modo de Jogo Windows ON, Aceleração do Mouse OFF, Otimização TCP (Nagle / `TCPNoDelay`), Apps em Segundo Plano, Modo Visual Leve *(sem quebrar o vidro Acrylic!)* e Desativar Sugestões/Anúncios.
-- **Rede & DNS Rápido + Raio-X de Rede:**
-  - Flush DNS + Cloudflare (`1.1.1.1`) / Google (`8.8.8.8`) / Automático (ignorando adaptadores VPN/virtuais).
-  - **Ping Rápido** (Roteador, Cloudflare e Google).
-  - **Raio-X (Jitter + Cabo):** alerta se seu cabo Ethernet caiu para **`100 Mbps`** em vez de `1 Gbps`, mede Ping médio, **Jitter** e **Perda de Pacotes** (Roteador vs. Internet) com **gráfico sparkline ao vivo**.
-- **Termômetro de Fluidez & Zefir Score:**
-  - **Medir Fluidez (Jitter):** mede o desvio real do agendador do Windows (estilo LatencyMon-Lite) com nota **S/A/B/C** e sparkline.
-  - **Rodar Zefir Score:** benchmark honesto (Jitter SO + Disco 1MB + Ping + RAM livre) com comparação **`Antes → Depois (+/- pts)`**.
-- **Ponto de Restauração do Windows:** cria um backup nativo do sistema em 1 clique antes de testar ajustes avançados.
-- **Modo Avançado (Power User & Políticas GPO)** — com filtros **`Todos | Jogos & HW | Políticas GPO | Manutenção`** e **modal obrigatório de Benefícios vs. Malefícios** antes de ativar qualquer item:
-  - *Jogos & HW:* **HVCI/VBS** (+3% a 10% FPS; atenção a regras de Vanguard/FACEIT), **HAGS**, **Modo MSI na GPU**, **Desativar MPO** (fix de flicker/Alt+Tab), **Desativar Core Parking** (`CPMINCORES = 100`), **Desativar Suspensão USB**, **Desativar Economia PCIe (ASPM)**, **Desativar Fast Startup**, **Timer 0,5 ms exclusivo do Modo Game**, **Energia Automática Tomada/Bateria**, **Desativar `WSearch`** e **Desativar `SysMain`**.
-  - *Políticas GPO Oficiais:* **Impedir Windows Update de sobrescrever Drivers**, **Bloquear Reinício Automático logado**, **Desativar Widgets WebView2**, **Desativar Copilot**, **Bloquear Bloatware Microsoft** e **Telemetria Mínima Segura**.
-  - *Manutenção:* **Purgar Memória Standby** (estilo RAMMap/ISLC, bloqueado durante jogos), **Executar ReTRIM no SSD** e **Reparar Integridade (`DISM + SFC`)**.
-- **Atualizador `winget`:** verifica e atualiza sob demanda Visual C++, Discord, OBS, navegadores e apps.
+- **Ajustes Seguros Reversíveis:** Xbox Game DVR OFF, Modo de Jogo Windows ON, Aceleração do Mouse OFF, `TCPNoDelay` (Nagle), Apps em Segundo Plano, Modo Visual Leve *(preserva transparência)* e Desativar Sugestões/Anúncios.
+- **Rede & DNS Rápido + Raio-X:** Flush DNS, Cloudflare `1.1.1.1`, Google `8.8.8.8`, Automático (ignora VPNs), **Ping Rápido** e **Raio-X (Jitter + Cabo)** (alerta se cabo Ethernet caiu para `100 Mbps`, mede Jitter e Perda de Pacotes com sparkline).
+- **Termômetro de Fluidez & Zefir Score:** medição real do jitter do agendador do Windows (nota `S/A/B/C` + sparkline) e benchmark honesto **Antes vs. Depois**.
+- **Ponto de Restauração do Windows:** cria backup nativo do sistema em 1 clique antes de testar ajustes avançados.
+- **Modo Avançado (21 opções)** — filtros **`Todos | Jogos & HW | Políticas GPO | Manutenção`**, **todas com modal obrigatório de Benefícios vs. Malefícios**:
+  - *Jogos & HW (12):* HVCI/VBS, HAGS, Modo MSI da GPU, MPO, Core Parking (`CPMINCORES`), Suspensão Seletiva de USB, Economia PCIe (ASPM), Fast Startup, Timer 0,5 ms no Modo Game, Energia Automática Tomada/Bateria, `WSearch` e `SysMain`.
+  - *Políticas GPO Oficiais (6):* bloquear sobrescrita de drivers pelo Windows Update, bloquear reinício automático logado, desativar Widgets WebView2, desativar Copilot, bloquear bloatware automático e telemetria mínima segura.
+  - *Manutenção (3):* Purga sob demanda de Memória Standby, `ReTRIM` no SSD e reparo `DISM + SFC`.
+- **Atualizador `winget`:** verifica e instala updates oficiais de runtimes (Visual C++) e apps sob demanda.
 
 ---
 
-### Tela de `Ajustes` (Engrenagem no Topo)
+### Tela de `Ajustes` & Menu da Bandeja (System Tray)
 
-- **Visual & Atalhos:** Opacidade, Vidro transparente, Proteção 24h de temporários, Animações, Mostrar na Barra de Tarefas, Iniciar com o Windows, Fixar painel e 3 atalhos globais (`Abrir`, `Modo Game`, `Limpeza Rápida`).
-- **Jogos Monitorados + Perfis Individuais por Jogo:** adicione/remova `.exe` e **clique em qualquer jogo** para personalizar só para ele: fechar apps de fundo, prioridade, Timer 0,5 ms e **Resolução Esticada (Auto-Stretch)**.
-- **Sincronização com Outros Softwares (100% Opcional):**
-  - **Mixers:** reduz volume de navegadores/Spotify ao jogar e restaura ao sair (cada programa continua 100% independente).
-  - **MSI Afterburner:** alterna `-ProfileN` entre Jogo e Desktop.
-  - **FanControl:** alterna configs `.json` entre Jogo e Desktop.
-- **Backup `.json` (Exportar/Importar)** e **Histórico Visual de Ações**.
+- **Ajustes:** Opacidade, Vidro transparente, Proteção 24h, Animações, Barra de Tarefas, Iniciar com o Windows, Fixar painel, 3 atalhos globais, **Jogos Monitorados + Perfis Individuais** (com Auto-Stretch por jogo), **Sincronização Opcional** (*Mixers*, *MSI Afterburner*, *FanControl*), **Backup `.json` (Exportar/Importar)** e **Histórico Visual de Ações**.
+- **Clique direito na Bandeja:** Abrir/Ocultar, Modo Game, **Submenu Cenários do PC**, **Alternar Áudio (Headset ↔ Caixa)**, Limpeza rápida, Otimizar RAM, **Restaurar resolução nativa**, Autostart, Atualizações e Sair.
 
 ---
 
-## 4. Garantia Anti-Cheat (Para Jogar 100% Tranquilo) 🛡️
+## 4. Perguntas Rápidas & Solução de Problemas (FAQ) ❓
 
-- **NUNCA** injeta DLL, **NUNCA** lê/escreve memória de jogos, **NUNCA** usa driver de kernel, **NUNCA** toca em caches de jogos/GPU e **NUNCA** instala hook global de mouse/teclado.
-- Todo recurso de EcoQoS / Isolamento de E-Cores age **exclusivamente** na sua lista branca de apps comuns de fundo (`Chrome`, `OneDrive`, `Teams`, etc.).
-- O `Raw Input` da aba `🎯 Mira` só roda dentro da própria janela do Zefir enquanto você clica em testar, desligando sozinho ao sair.
+- **O Auto-Stretch ficou com barras pretas laterais no Valorant — o que fazer?**
+  1. Confira no Painel NVIDIA/AMD se a escala está em **Tela Inteira / Painel Completo** com *Substituir modo de escala* marcado.
+  2. No Valorant, use **Modo de Exibição: Janela em Tela Cheia** e **Método de Proporção: Preencher** (use o botão **`Verificar`** no card de Auto-Stretch do Zefir para conferir automaticamente!).
+- **Entrei em call no Discord, o Windows trocou para o Fone, mas o áudio do Discord continuou na Caixa de Som:**
+  - Abra o Discord → *Configurações → Voz e Vídeo* → troque **Dispositivo de Saída** e **Dispositivo de Entrada** para **`Padrão`**.
+- **Desativei o HVCI no Modo Avançado e o Valorant/FACEIT pediu para ligar novamente:**
+  - É normal em algumas instalações do Windows 11 (não causa ban!). Basta desligar a opção *"Desativar Integridade de Memória (HVCI)"* no Modo Avançado do Zefir e reiniciar o PC.
+- **Posso usar o Zefir sem instalar o Mixers (ou vice-versa)?**
+  - **Sim!** Os dois programas são 100% independentes e ficam em repositórios separados. A ponte local só entra em ação se você ativar a opção nos Ajustes.
 
 ---
 
-## 5. Sugestão para Continuar na Próxima Sessão 🚀
+## 5. Garantia Anti-Cheat 🛡️
 
-Quando testar em casa, anote se notar qualquer detalhe em:
-1. Qual resolução esticada ficou mais confortável no seu monitor com **Auto-Stretch**;
-2. O resultado do seu **Check-up Gamer**, **Raio-X de Rede** e **DPI Real (10 cm)**;
-3. Se a ponte **Zefir `v2.2.0` ↔ Mixers `v2.3.0`** abaixou e restaurou o áudio perfeitamente;
-4. Se quiser alguma melhoria extra na aba `🎯 Mira` (por exemplo: uma mini arena de aquecimento de 60 segundos antes da fila ou perfis salvos de sensibilidade por jogo)!
+Para mais detalhes técnicos, consulte [**`docs/ARQUITETURA_E_SEGURANCA.md`**](docs/ARQUITETURA_E_SEGURANCA.md). Em resumo: o Zefir **nunca** injeta DLL, **nunca** lê/escreve memória de jogos, **nunca** usa driver de kernel, **nunca** instala hook global de input e **nunca** apaga cache de jogos/GPU.
