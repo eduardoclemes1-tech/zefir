@@ -1186,7 +1186,7 @@ public partial class MainWindow
             string report = await Task.Run(() =>
             {
                 var health = SystemHealthService.GetHealthSnapshot();
-                var checks = SystemDiagnosticsService.RunGamerCheckup();
+                var checks = SystemDiagnosticsService.RunGamerCheckup(_gameMode);
                 var (ptrSpeed, accelOn) = RawMouseLabService.AuditWindowsMouseSettings();
                 var defAudio = AudioSwitchService.GetDefaultPlaybackDevice();
                 var defMic = AudioSwitchService.GetDefaultCaptureDevice();
@@ -1208,8 +1208,8 @@ public partial class MainWindow
 
                 foreach (var c in checks)
                 {
-                    string icon = c.Status == DiagnosticStatus.Ok ? "[OK]" : (c.Status == DiagnosticStatus.Warning ? "[AVISO]" : "[INFO]");
-                    lines.Add($"{icon} {c.Title}: {c.ValueText}");
+                    string icon = c.Severity == "ok" ? "[OK]" : (c.Severity == "warn" ? "[AVISO]" : "[INFO]");
+                    lines.Add($"{icon} {c.Title}: {c.StatusLabel}");
                 }
 
                 return string.Join(Environment.NewLine, lines);
